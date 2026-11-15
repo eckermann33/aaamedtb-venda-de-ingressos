@@ -1,10 +1,13 @@
+import Image from "next/image";
 import Link from "next/link";
+import { Countdown } from "@/components/Countdown";
 import { Crown, IconBan, IconCalendar, IconCheck, IconClock, IconId, IconInfo, IconPin } from "@/components/icons";
 import { PendingText, Satin, SiteFooter, SiteHeader } from "@/components/site";
 import { eventDateParts } from "@/lib/dates";
 import { heroTitle, posterOf } from "@/lib/event-display";
 import { formatBRL } from "@/lib/money";
 import { getSql } from "@/server/db";
+import { eventArt } from "@/server/event-art";
 import { getPublicSettings } from "@/server/public";
 
 function SalesStatus({ salesOpen, soldOut }: { salesOpen: boolean; soldOut: boolean }) {
@@ -27,40 +30,70 @@ export default async function EventPage() {
   const tickets = s.categories.filter((c) => c.id !== "camarote");
   const showCamarote = camaroteOnline || e.camarote.trim().length > 0;
   const time = e.startTime ? (e.endTime ? `${e.startTime} às ${e.endTime}` : `A partir das ${e.startTime}`) : null;
+  const art = eventArt(e);
+  // "Open chop · Beer pong · DJ HS" vira três etiquetas; uma frase sem "·" continua como frase.
+  const tags = e.tagline.split(/\s*[·•|]\s*/).filter(Boolean);
+  // Contagem regressiva até o início (horário de Brasília). Sem horário definido, conta até o dia da festa.
+  const startsAt = date ? `${e.date}T${/^\d{2}:\d{2}$/.test(e.startTime ?? "") ? e.startTime : "00:00"}:00-03:00` : null;
+  const upcoming = startsAt !== null && new Date(startsAt).getTime() > Date.now();
+  // Faixa animada logo abaixo do topo: só informações reais da festa.
+  const ticker = [...(tags.length > 1 ? tags : [e.name]), date ? `${date.day} ${date.monthShort}` : null, e.venueName].filter(
+    (t): t is string => Boolean(t && t.trim()),
+  );
 
   return (
     <>
       <Satin />
       <SiteHeader cta={s.canBuy} />
       <main id="conteudo" className={s.canBuy ? "has-mobile-buy" : undefined}>
-        {/* HERO ----------------------------------------------------------- */}
+        {/* TOPO ----------------------------------------------------------- */}
         <section className="hero">
+          {art.banner && (
+            <div className="hero-bg" aria-hidden>
+              {/* A faixa do banner ocupa a largura inteira da tela (ver .hero-bg no site.css). */}
+              <Image src={art.banner} alt="" fill preload sizes="100vw" />
+            </div>
+          )}
           <div className="container hero-grid">
             <div className="hero-copy">
-              <img
-                className="hero-badge"
-                src="/images/invictus-badge.webp"
-                alt="Mascote da Atlética Invictus: o Puma com estetoscópio e o bastão de Asclépio"
-                width={250}
-                height={251}
-              />
-              <div className="hero-top">
-                {date && (
-                  <span className="date-stamp" aria-hidden>
-                    <span className="day">{date.day}</span>
-                    <span className="month">{date.monthShort}</span>
+              <p className="hero-kicker">
+                <img src="/images/invictus-badge.webp" alt="" width={56} height={56} />
+                <span>{e.organizerShort} apresenta</span>
+              </p>
+              <h1 className="hero-title">
+                {title.top && (
+                  <span className="title-wrap">
+                    <span className="title-party">{title.top}</span>
+                    <Crown className="crown" />
                   </span>
-                )}
-              </div>
-              <h1>
-                <span className="title-wrap">
-                  {title.top && <span className="title-party distressed">{title.top}</span>}
-                  <Crown className="crown" />
-                </span>
+                )}{" "}
                 <span className="title-brush">{title.main}</span>
               </h1>
-              <span className="brush-underline" aria-hidden />
-              <p className="hand">{e.tagline}</p>
+              {tags.length > 1 ? (
+                <ul className="hero-tags" aria-label="Atrações">
+                  {tags.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="hand">{e.tagline}</p>
+              )}
+
+              <div className="hero-when">
+                {date && (
+                  <span className="date-block" aria-hidden>
+                    <b>{date.day}</b>
+                    <i>{date.monthShort}</i>
+                  </span>
+                )}
+                <p>
+                  <strong>{date ? `${date.weekday}, ${date.long}` : <PendingText value={null} fallback="Data a confirmar" />}</strong>
+                  <span>
+                    <IconPin size={15} /> <PendingText value={e.venueName} fallback="Local a confirmar" />
+                    {e.startTime && <> · {e.startTime}</>}
+                  </span>
+                </p>
+              </div>
 
               <div className="hero-cta">
                 {s.canBuy ? (
@@ -82,9 +115,11 @@ export default async function EventPage() {
                 )}
               </div>
 
-              <div className="partners">
-                <span className="label label-line">Em parceria com</span>
-                <div className="partners-row">
+              {upcoming && startsAt && <Countdown target={startsAt} />}
+
+              <p className="partners">
+                <span className="label">Em parceria com</span>
+                <span className="partners-row">
                   {e.partner && (
                     <>
                       <span className="script">{e.partner}</span>
@@ -94,8 +129,8 @@ export default async function EventPage() {
                     </>
                   )}
                   <span>Invictus</span>
-                </div>
-              </div>
+                </span>
+              </p>
             </div>
 
             {poster && (
@@ -106,50 +141,69 @@ export default async function EventPage() {
               </div>
             )}
           </div>
+        </section>
 
-          <div className="container">
-            <dl className="facts">
-              <div className="fact">
-                <dt className="label">
-                  <IconCalendar size={14} /> Data
-                </dt>
-                <dd style={{ margin: 0 }}>
-                  <div className="value">{date ? date.short : <PendingText value={null} />}</div>
-                  {date && <div className="sub">{date.weekday}</div>}
-                </dd>
-              </div>
-              <div className="fact">
-                <dt className="label">
-                  <IconClock size={14} /> Horário
-                </dt>
-                <dd style={{ margin: 0 }}>
-                  <div className="value">
-                    <PendingText value={time} />
-                  </div>
-                </dd>
-              </div>
-              <div className="fact">
-                <dt className="label">
-                  <IconPin size={14} /> Local
-                </dt>
-                <dd style={{ margin: 0 }}>
-                  <div className="value">
-                    <PendingText value={e.venueName} />
-                  </div>
-                  {e.venueAddress && <div className="sub">{e.venueAddress}</div>}
-                </dd>
-              </div>
-              <div className="fact">
-                <dt className="label">
-                  <IconId size={14} /> Classificação
-                </dt>
-                <dd style={{ margin: 0 }}>
-                  <div className="value">18+</div>
-                  <div className="sub">Documento com foto</div>
-                </dd>
-              </div>
-            </dl>
+        {/* FAIXA ANIMADA (decorativa: repete o que já está escrito acima) ---- */}
+        <div className="marquee" aria-hidden>
+          <div className="marquee-track">
+            {[0, 1].map((half) => (
+              <ul key={half}>
+                {[0, 1, 2].flatMap((round) =>
+                  ticker.map((t, i) => (
+                    <li key={`${round}-${i}`}>
+                      {t}
+                      <Crown className="marquee-sep" />
+                    </li>
+                  )),
+                )}
+              </ul>
+            ))}
           </div>
+        </div>
+
+        {/* INFORMAÇÕES RÁPIDAS ---------------------------------------------- */}
+        <section className="container" aria-label="Informações da festa">
+          <dl className="facts">
+            <div className="fact">
+              <dt className="label">
+                <IconCalendar size={14} /> Data
+              </dt>
+              <dd>
+                <div className="value">{date ? date.short : <PendingText value={null} />}</div>
+                {date && <div className="sub">{date.weekday}</div>}
+              </dd>
+            </div>
+            <div className="fact">
+              <dt className="label">
+                <IconClock size={14} /> Horário
+              </dt>
+              <dd>
+                <div className="value">
+                  <PendingText value={time} />
+                </div>
+              </dd>
+            </div>
+            <div className="fact">
+              <dt className="label">
+                <IconPin size={14} /> Local
+              </dt>
+              <dd>
+                <div className="value">
+                  <PendingText value={e.venueName} />
+                </div>
+                {e.venueAddress && <div className="sub">{e.venueAddress}</div>}
+              </dd>
+            </div>
+            <div className="fact">
+              <dt className="label">
+                <IconId size={14} /> Classificação
+              </dt>
+              <dd>
+                <div className="value">18+</div>
+                <div className="sub">Documento com foto</div>
+              </dd>
+            </div>
+          </dl>
         </section>
 
         {/* INGRESSOS ------------------------------------------------------ */}
@@ -173,19 +227,13 @@ export default async function EventPage() {
                   <div className="ticket-main">
                     <span className="label">Pista · {e.name}</span>
                     <h3 className="ticket-name">{c.label}</h3>
+                    {c.description && <p className="ticket-desc">{c.description}</p>}
+                  </div>
+                  <div className="ticket-stub">
                     <div className="ticket-price">
                       <small>R$</small>
                       {(c.priceCents / 100).toFixed(2).replace(".", ",")}
                     </div>
-                    {fee > 0 && (
-                      <p className="ticket-fee">
-                        + <strong>{formatBRL(fee)}</strong> de taxa de serviço por ingresso · total{" "}
-                        <strong>{formatBRL(c.priceCents + fee)}</strong>
-                      </p>
-                    )}
-                    {c.description && <p className="ticket-desc">{c.description}</p>}
-                  </div>
-                  <div className="ticket-stub">
                     {s.canBuy ? (
                       <Link
                         className="btn"
@@ -198,6 +246,12 @@ export default async function EventPage() {
                       <span className="btn" aria-disabled="true">
                         {s.soldOut ? "Esgotado" : "Em breve"}
                       </span>
+                    )}
+                    {fee > 0 && (
+                      <p className="ticket-fee">
+                        + <strong>{formatBRL(fee)}</strong> de taxa de serviço por ingresso · total{" "}
+                        <strong>{formatBRL(c.priceCents + fee)}</strong>
+                      </p>
                     )}
                   </div>
                 </article>
@@ -267,7 +321,8 @@ export default async function EventPage() {
             <h2 className="section-title" id="t-regras">
               Regras de <em>entrada</em>
             </h2>
-            <div className="grid-2">
+            {/* Sem camarote, as regras ocupam a largura toda (em duas colunas no computador). */}
+            <div className={showCamarote ? "grid-2" : "rules-solo"}>
               <div className="card">
                 <ul className="rules">
                   {s.terms.rules.map((r) => (

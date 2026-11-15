@@ -6,7 +6,10 @@ import type { EventInfo } from "@/config/event";
 import { accentStyle, posterOf } from "@/lib/event-display";
 import { getSql } from "@/server/db";
 import { env } from "@/server/env";
+import { eventArt } from "@/server/event-art";
 import "./globals.css";
+// Visual das páginas públicas (evento, compra, confirmação). Não altera o painel /admin.
+import "./site.css";
 
 const body = Barlow({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-body" });
 const label = Barlow_Condensed({ subsets: ["latin"], weight: ["500", "600", "700", "800"], variable: "--font-label" });
@@ -25,24 +28,34 @@ const currentEvent = cache(async (): Promise<EventInfo | null> => {
   }
 });
 
-/** Título e prévia de link (WhatsApp/Instagram) com o nome e o cartaz da festa atual. */
+/** Título e prévia de link (WhatsApp/Instagram) com o nome e a arte da festa atual. */
 export async function generateMetadata(): Promise<Metadata> {
   const event = await currentEvent();
   const name = event?.name ?? "Ingressos";
+  const description = `Ingressos oficiais da ${name} — Atlética de Medicina Invictus (A.A.A.MED.TB). Pague com Pix ou cartão.`;
   const poster = event ? posterOf(event) : null;
+  // Imagem 1200×630 feita para a prévia do link; sem ela, a prévia usa o cartaz (como antes).
+  const share = event ? eventArt(event).share : null;
+  const images = share
+    ? [{ url: share, width: 1200, height: 630, alt: `${name} — ingressos online` }]
+    : poster
+      ? [{ url: poster, alt: `Cartaz oficial da ${name}` }]
+      : undefined;
   return {
     metadataBase: new URL(env.appUrl),
     title: {
       default: `${name} — Ingressos | Atlética Invictus`,
       template: "%s | Atlética Invictus",
     },
-    description: `Ingressos oficiais da ${name} — Atlética de Medicina Invictus (A.A.A.MED.TB). Pague com Pix ou cartão.`,
+    description,
     openGraph: {
       locale: "pt_BR",
       type: "website",
       siteName: "Atlética Invictus",
-      ...(poster ? { images: [{ url: poster, alt: `Cartaz oficial da ${name}` }] } : {}),
+      ...(images ? { images } : {}),
     },
+    // Com a imagem larga, o link aparece como cartão grande também no X/Twitter.
+    ...(share ? { twitter: { card: "summary_large_image", images: [new URL(share, env.appUrl).toString()] } } : {}),
   };
 }
 

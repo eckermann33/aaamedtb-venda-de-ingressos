@@ -4,6 +4,8 @@ import { Satin, SiteFooter, SiteHeader } from "@/components/site";
 import { getSql } from "@/server/db";
 import { getPublicSettings } from "@/server/public";
 import { MAX_TICKETS_PER_ORDER } from "@/config/event";
+import { IconCalendar, IconPin } from "@/components/icons";
+import { eventDateParts } from "@/lib/dates";
 import { heroTitle } from "@/lib/event-display";
 import CheckoutForm from "./CheckoutForm";
 
@@ -14,6 +16,7 @@ export default async function BuyPage(props: PageProps<"/comprar">) {
   const query = await props.searchParams;
   const preselected = typeof query.categoria === "string" ? query.categoria : null;
   const title = heroTitle(s.event);
+  const date = eventDateParts(s.event.date);
 
   return (
     <>
@@ -23,10 +26,26 @@ export default async function BuyPage(props: PageProps<"/comprar">) {
         <div className="checkout">
           <div className="checkout-head">
             <span className="label">Ingresso oficial</span>
-            <h1 style={{ margin: "6px 0 0" }}>
-              {title.top && <span className="title-party distressed">{title.top} </span>}
+            <h1>
+              {title.top && <span className="title-party">{title.top} </span>}
               <span className="title-brush">{title.main}</span>
             </h1>
+            {/* Lembrete de qual festa é: data e local, logo abaixo do nome. */}
+            {(date || s.event.venueName) && (
+              <p className="checkout-meta">
+                {date && (
+                  <span>
+                    <IconCalendar size={15} /> {date.short} · {date.weekday}
+                    {s.event.startTime && <> · {s.event.startTime}</>}
+                  </span>
+                )}
+                {s.event.venueName && (
+                  <span>
+                    <IconPin size={15} /> {s.event.venueName}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
           {s.canBuy ? (
             <CheckoutForm
