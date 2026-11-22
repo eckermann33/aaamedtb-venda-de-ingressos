@@ -104,11 +104,20 @@ export async function verifyDoorCode(sql: Sql, code: string): Promise<boolean> {
   return Boolean(row?.door_code_hash) && ok;
 }
 
-export async function createDoorSession(sql: Sql, label: string): Promise<{ token: string; expires: Date }> {
+/** 'scanner' abre o leitor de QR Code; 'list' abre só a lista de ingressos aprovados (nada mais). */
+export type DoorScope = "scanner" | "list";
+
+export async function createDoorSession(
+  sql: Sql,
+  label: string,
+  scope: DoorScope = "scanner",
+): Promise<{ token: string; expires: Date }> {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + DOOR_SESSION_HOURS * 3600_000);
   await sql`DELETE FROM door_sessions WHERE expires_at < now()`;
-  await sql`INSERT INTO door_sessions (token_hash, label, expires_at) VALUES (${hashToken(token)}, ${label}, ${expires})`;
+  await sql`
+    INSERT INTO door_sessions (token_hash, label, scope, expires_at) VALUES (${hashToken(token)}, ${label}, ${scope}, ${expires})
+  `;
   return { token, expires };
 }
 
@@ -116,10 +125,16 @@ export async function destroyDoorSession(sql: Sql, token: string) {
   await sql`DELETE FROM door_sessions WHERE token_hash = ${hashToken(token)}`;
 }
 
-export async function doorFromToken(sql: Sql, token: string | undefined): Promise<DoorAccess | null> {
+export async function doorFromToken(
+  sql: Sql,
+  token: string | undefined,
+  scope: DoorScope = "scanner",
+): Promise<DoorAccess | null> {
   if (!token || token.length > 100) return null;
+  // O escopo faz parte da consulta: uma sessão da lista nunca abre o leitor (e vice-versa).
   const rows = await sql<{ label: string }[]>`
-    SELECT label FROM door_sessions WHERE token_hash = ${hashToken(token)} AND expires_at > now()
+    SELECT label FROM door_sessions
+    WHERE token_hash = ${hashToken(token)} AND scope = ${scope} AND expires_at > now()
   `;
   return rows[0] ? { label: rows[0].label, adminId: null } : null;
 }
@@ -144,4 +159,35 @@ export async function requireDoorApi(request: Request): Promise<DoorAccess | Res
   const access = await currentDoorAccess();
   if (!access) return errorResponse("Entre com o código da portaria.", 401, "unauthorized");
   return access;
+}
+
+// ---------------------------------------------------------------------------
+// Lista da portaria (segurança): um login próprio, com código próprio, que só enxerga a lista dos
+// ingressos aprovados. Não abre o leitor de QR Code, o check-in nem nada do painel.
+// ---------------------------------------------------------------------------
+
+export function listCookieName() {
+  return env.isSecure ? "__Host-invictus_lista" : "invictus_lista";
+}
+
+/** Confere o código de acesso da lista (hash salvo nas configurações; vazio = acesso desativado). */
+export async function verifyListCode(sql: Sql, code: string): Promise<boolean> {
+  const [row] = await sql<{ list_code_hash: string | null }[]>`SELECT list_code_hash FROM settings WHERE id = 1`;
+  const ok = await verifyPassword(code, row?.list_code_hash ?? DUMMY_HASH);
+  return Boolean(row?.list_code_hash) && ok;
+}
+
+/**
+ * Quem pode ver a lista: uma sessão da lista (com o acesso ainda ativo) ou um administrador logado.
+ * Se a organização desativar o acesso, as sessões já abertas deixam de valer na hora.
+ */
+export async function currentListAccess(): Promise<DoorAccess | null> {
+  const admin = await currentAdmin();
+  if (admin) return { label: `Painel (${admin.email.split("@")[0]})`.slice(0, 60), adminId: admin.id };
+  const store = await cookies();
+  const sql = getSql();
+  const access = await doorFromToken(sql, store.get(listCookieName())?.value, "list");
+  if (!access) return null;
+  const [row] = await sql<{ on: boolean }[]>`SELECT list_code_hash IS NOT NULL AS on FROM settings WHERE id = 1`;
+  return row?.on ? access : null;
 }

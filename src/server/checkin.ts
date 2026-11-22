@@ -116,9 +116,30 @@ export async function entryStats(sql: Sql): Promise<DoorStats> {
   return { checkedIn: row.checked_in, total: row.total };
 }
 
-/** Encerra todas as sessões da portaria (troca do código ou volta ao modo de lista). */
+/** Encerra as sessões do leitor da portaria (troca do código ou volta ao modo de lista). A lista da segurança não é afetada. */
 export async function revokeDoorSessions(sql: Sql) {
-  await sql`DELETE FROM door_sessions`;
+  await sql`DELETE FROM door_sessions WHERE scope = 'scanner'`;
+}
+
+/** Encerra as sessões de quem só vê a lista (troca ou desativação do código da lista). */
+export async function revokeListSessions(sql: Sql) {
+  await sql`DELETE FROM door_sessions WHERE scope = 'list'`;
+}
+
+/**
+ * Define, troca ou desativa (código vazio/nulo) o acesso só da lista. Trocar ou desativar desconecta
+ * quem estiver com a lista aberta.
+ */
+export async function setListCode(sql: Sql, rawCode: string | null | undefined): Promise<{ active: boolean }> {
+  const code = rawCode?.trim() ? rawCode.trim() : null;
+  if (code) {
+    const problem = doorCodeProblem(code);
+    if (problem) throw new PurchaseError("invalid_list_code", problem.replace("da portaria", "da lista"), 400);
+  }
+  const hash = code ? await hashPassword(code) : null;
+  await sql`UPDATE settings SET list_code_hash = ${hash}, updated_at = now() WHERE id = 1`;
+  await revokeListSessions(sql);
+  return { active: Boolean(code) };
 }
 
 /** Regras do código de acesso da portaria. */

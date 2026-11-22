@@ -3,7 +3,7 @@ import { formatDateTime } from "@/lib/dates";
 import { entryStats } from "@/server/checkin";
 import { getSql } from "@/server/db";
 import { loadSettings } from "@/server/settings";
-import { EntryModeForm, UndoCheckInButton } from "../actions";
+import { EntryModeForm, ListAccessForm, UndoCheckInButton } from "../actions";
 
 type Row = { id: string; full_name: string; category_label: string; checked_in_at: Date; checked_in_by: string | null };
 
@@ -31,6 +31,21 @@ export default async function DoorAdminPage() {
       <div className="panel" style={{ marginTop: 0 }}>
         <h2>Modelo de entrada</h2>
         <EntryModeForm mode={settings.entryMode} doorCodeSet={settings.doorCodeSet} />
+      </div>
+
+      <div className="panel">
+        <h2>Lista para a segurança (só consulta)</h2>
+        <p className="hint">
+          Um login separado para quem só precisa conferir nomes: a pessoa abre <strong>/lista-portaria</strong>, informa
+          o nome e o código e vê <strong>apenas os ingressos aprovados</strong>, com busca por nome. Não mostra telefone
+          nem valores, não confirma entrada e não dá acesso a nada do painel. Funciona nos dois modelos de entrada.
+        </p>
+        <ListAccessForm active={settings.listCodeSet} />
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+          <Link className="btn btn-ghost btn-sm" href="/lista-portaria">
+            Ver a lista como a segurança vê
+          </Link>
+        </div>
       </div>
 
       {qr && (

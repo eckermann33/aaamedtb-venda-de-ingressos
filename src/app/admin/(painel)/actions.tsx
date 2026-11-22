@@ -691,6 +691,85 @@ export function EntryModeForm({ mode, doorCodeSet }: { mode: "list" | "qrcode"; 
   );
 }
 
+/** Acesso só da lista (segurança): código próprio, para quem só precisa consultar os ingressos aprovados. */
+export function ListAccessForm({ active }: { active: boolean }) {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save(next: string | null) {
+    setBusy(true);
+    setMsg(null);
+    const r = await post("/api/admin/lista-acesso", { code: next });
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.data?.error?.message ?? "Erro ao salvar." });
+    setMsg({
+      ok: true,
+      text: next
+        ? `Salvo. Anote o código da lista agora (ele não aparece de novo): ${next}`
+        : "Acesso desativado. Quem estava com a lista aberta foi desconectado.",
+    });
+    setCode("");
+    router.refresh();
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (active && !confirm("Trocar o código? Quem estiver com a lista aberta será desconectado.")) return;
+        void save(code.trim());
+      }}
+    >
+      <div className="field">
+        <label htmlFor="list-code-new">{active ? "Trocar o código da lista" : "Código de acesso da lista"}</label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input
+            id="list-code-new"
+            className="input"
+            style={{ flex: "1 1 200px" }}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoComplete="off"
+            maxLength={64}
+            placeholder="Mínimo 6 caracteres"
+          />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCode(randomDoorCode())}>
+            Gerar código
+          </button>
+        </div>
+        <span className="hint">
+          {active ? "O acesso está ATIVO." : "O acesso está desativado."} É diferente do código do leitor de QR Code.
+        </span>
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button className="btn" disabled={busy || code.trim().length < 6}>
+          {busy ? "Salvando…" : active ? "Trocar código" : "Ativar acesso"}
+        </button>
+        {active && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={() => {
+              if (confirm("Desativar o acesso à lista? Quem estiver com ela aberta será desconectado."))
+                void save(null);
+            }}
+          >
+            Desativar acesso
+          </button>
+        )}
+      </div>
+      {msg && (
+        <p className={msg.ok ? "hint" : "field-error"} role={msg.ok ? "status" : "alert"} style={{ marginTop: 10 }}>
+          {msg.text}
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** Desfaz uma entrada confirmada por engano no leitor. */
 export function UndoCheckInButton({ purchaseId, name }: { purchaseId: string; name: string }) {
   const router = useRouter();

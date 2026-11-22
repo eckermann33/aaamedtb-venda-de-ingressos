@@ -221,6 +221,28 @@ export async function officialList(sql: Sql, edition?: number): Promise<Official
   `;
 }
 
+export type GuardRow = {
+  full_name: string;
+  category_label: string;
+  athletic: boolean;
+  camarote: boolean;
+  ticket_code: string;
+};
+
+/**
+ * Lista que a segurança enxerga: só ingressos aprovados da festa atual, em ordem alfabética.
+ * Traz o mínimo para conferir quem chega (nome, categoria e código interno). Não traz telefone,
+ * valores nem o código do QR Code.
+ */
+export async function guardList(sql: Sql): Promise<GuardRow[]> {
+  return sql<GuardRow[]>`
+    SELECT full_name, category_label, athletic, camarote, ticket_code
+    FROM purchases
+    WHERE status = 'confirmed' AND edition = current_edition()
+    ORDER BY name_search ASC, confirmed_at ASC
+  `;
+}
+
 /** Todas as compras da festa atual (ou da edição pedida), da mais antiga para a mais recente. */
 export async function allPurchases(sql: Sql, edition?: number): Promise<ListRow[]> {
   return sql<ListRow[]>`
