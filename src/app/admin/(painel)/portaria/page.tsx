@@ -37,8 +37,10 @@ export default async function DoorAdminPage() {
         <h2>Lista para a segurança (só consulta)</h2>
         <p className="hint">
           Um login separado para quem só precisa conferir nomes: a pessoa abre <strong>/lista-portaria</strong>, informa
-          o nome e o código e vê <strong>apenas os ingressos aprovados</strong>, com busca por nome. Não mostra telefone
-          nem valores, não confirma entrada e não dá acesso a nada do painel. Funciona nos dois modelos de entrada.
+          o nome e o código e vê <strong>apenas os ingressos aprovados</strong>, com busca por nome e um botão
+          &quot;Entrou&quot; para marcar quem já passou (vale para todos os celulares e para o leitor de QR Code). Não
+          mostra telefone nem valores e não dá acesso a nada do painel. Quem estiver em Bloqueados aparece em vermelho.
+          Funciona nos dois modelos de entrada.
         </p>
         <ListAccessForm active={settings.listCodeSet} />
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>

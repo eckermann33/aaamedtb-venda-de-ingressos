@@ -66,6 +66,7 @@ export default async function NewEditionPage() {
             startTime: next?.startTime ?? "",
             venueName: next?.venueName ?? "",
             venueAddress: next?.venueAddress ?? "",
+            mapsUrl: next?.mapsUrl ?? "",
             partner: next?.partner ?? "",
             about: next?.about ?? "",
             camarote: next?.camarote ?? "",

@@ -28,6 +28,9 @@ export function SiteHeader({ cta = true }: { cta?: boolean }) {
           <Link className="nav-link" href="/#ingressos">
             Ingressos
           </Link>
+          <Link className="nav-link" href="/galeria">
+            Fotos
+          </Link>
           <Link className="nav-link" href="/regras">
             Regras
           </Link>
@@ -79,6 +82,9 @@ export function SiteFooter({ event }: { event: EventInfo }) {
           <h2>Informações</h2>
           <ul>
             <li>
+              <Link href="/galeria">Fotos das últimas festas</Link>
+            </li>
+            <li>
               <Link href="/regras">Regras, reembolso e transferência</Link>
             </li>
             <li>
@@ -92,7 +98,13 @@ export function SiteFooter({ event }: { event: EventInfo }) {
   );
 }
 
-export function PendingText({ value, fallback = "A confirmar" }: { value: string | null | undefined; fallback?: string }) {
+export function PendingText({
+  value,
+  fallback = "A confirmar",
+}: {
+  value: string | null | undefined;
+  fallback?: string;
+}) {
   if (value && value.trim()) return <>{value}</>;
   return <span className="pending-value">{fallback}</span>;
 }

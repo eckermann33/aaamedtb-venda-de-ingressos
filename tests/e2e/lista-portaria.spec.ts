@@ -56,22 +56,22 @@ test("segurança entra com código próprio, vê só os aprovados e busca por no
 
   // Código certo: abre a lista só com os dois aprovados.
   await guardLogin(gp);
-  await expect(gp.getByText("2 ingresso(s) aprovado(s)")).toBeVisible();
+  await expect(gp.getByText("0 de 2 já entraram", { exact: true })).toBeVisible();
   await expect(gp.getByText("Bianca Rocha Teixeira")).toBeVisible();
   await expect(gp.getByText("José Antônio Moura")).toBeVisible();
   await expect(gp.getByText("Pendente Santos Lima")).toHaveCount(0);
 
   // Busca sem acento e sem caixa.
   await gp.getByLabel("Buscar por nome").fill("jose antonio");
-  await expect(gp.getByText("1 de 2 ingresso(s)")).toBeVisible();
+  await expect(gp.getByText("0 de 2 já entraram · mostrando 1")).toBeVisible();
   await expect(gp.getByText("José Antônio Moura")).toBeVisible();
   await expect(gp.getByText("Bianca Rocha Teixeira")).toHaveCount(0);
   await gp.getByLabel("Buscar por nome").fill("TEIXEIRA bianca");
   await expect(gp.getByText("Bianca Rocha Teixeira")).toBeVisible();
   await gp.getByLabel("Buscar por nome").fill("zzzz");
-  await expect(gp.getByText("Nenhum ingresso encontrado com esse nome.")).toBeVisible();
+  await expect(gp.getByText("Nenhum ingresso encontrado.")).toBeVisible();
   await gp.getByLabel("Buscar por nome").fill("");
-  await expect(gp.getByText("2 ingresso(s) aprovado(s)")).toBeVisible();
+  await expect(gp.getByText("0 de 2 já entraram", { exact: true })).toBeVisible();
 
   // Sem telefone, sem valores, sem código do QR na página.
   const html = await gp.content();
@@ -151,4 +151,40 @@ test("administrador logado também vê a lista pelo painel", async ({ page, requ
   await page.goto("/lista-portaria");
   await expect(page.getByText("Renata Lopes Ferraz")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sair" })).toHaveCount(0);
+});
+
+test("segurança marca quem entrou, filtra e vê quem está bloqueado", async ({ page, browser, request, baseURL }) => {
+  await db`DELETE FROM blocked_people`;
+  const a = await createPurchaseViaApi(request, baseURL!, { name: "Helena Prado Matos", category: "feminino" });
+  await payViaMock(a, "approved");
+  const b = await createPurchaseViaApi(request, baseURL!, { name: "Igor Briga Feia", category: "masculino" });
+  await payViaMock(b, "approved");
+  await db`INSERT INTO blocked_people (full_name, name_search) VALUES ('Igor Briga Feia', 'igor briga feia')`;
+  await activate(page);
+
+  const guard = await browser.newContext({ baseURL });
+  const gp = await guard.newPage();
+  await guardLogin(gp);
+  await expect(gp.getByText("BLOQUEADO — chame a organização antes de liberar")).toHaveCount(1);
+
+  await gp.getByRole("button", { name: "Marcar que Helena Prado Matos entrou" }).click();
+  await expect(gp.getByRole("button", { name: "Desmarcar entrada de Helena Prado Matos" })).toBeVisible();
+  await expect(gp.getByText("1 de 2 já entraram", { exact: true })).toBeVisible();
+  const [row] = await db`SELECT checked_in_at, checked_in_by FROM purchases WHERE id = ${a.id}`;
+  expect(row.checked_in_at).not.toBeNull();
+  expect(row.checked_in_by).toBe("Lista (Segurança 1)");
+
+  await gp.getByRole("button", { name: /^Faltam/ }).click();
+  await expect(gp.getByText("Helena Prado Matos")).toHaveCount(0);
+  await expect(gp.getByText("Igor Briga Feia")).toBeVisible();
+  await gp.getByRole("button", { name: /^Entraram/ }).click();
+  await expect(gp.getByText("Helena Prado Matos")).toBeVisible();
+
+  // Desmarcar pede confirmação.
+  gp.once("dialog", (d) => d.accept());
+  await gp.getByRole("button", { name: "Desmarcar entrada de Helena Prado Matos" }).click();
+  await expect(gp.getByText("0 de 2 já entraram · mostrando 0")).toBeVisible();
+  const [after] = await db`SELECT checked_in_at FROM purchases WHERE id = ${a.id}`;
+  expect(after.checked_in_at).toBeNull();
+  await guard.close();
 });

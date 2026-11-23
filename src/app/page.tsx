@@ -5,9 +5,11 @@ import { Crown, IconBan, IconCalendar, IconCheck, IconClock, IconId, IconInfo, I
 import { PendingText, Satin, SiteFooter, SiteHeader } from "@/components/site";
 import { eventDateParts } from "@/lib/dates";
 import { heroTitle, posterOf } from "@/lib/event-display";
+import { mapsHref } from "@/lib/maps";
 import { formatBRL } from "@/lib/money";
 import { getSql } from "@/server/db";
 import { eventArt } from "@/server/event-art";
+import { listAlbums } from "@/server/gallery";
 import { getPublicSettings } from "@/server/public";
 
 function SalesStatus({ salesOpen, soldOut }: { salesOpen: boolean; soldOut: boolean }) {
@@ -17,7 +19,8 @@ function SalesStatus({ salesOpen, soldOut }: { salesOpen: boolean; soldOut: bool
 }
 
 export default async function EventPage() {
-  const s = await getPublicSettings(getSql());
+  const [s, albums] = await Promise.all([getPublicSettings(getSql()), listAlbums(getSql())]);
+  const preview = albums.flatMap((a) => a.photos).slice(0, 6);
   const e = s.event;
   const date = eventDateParts(e.date);
   const fee = s.serviceFeeCents;
@@ -31,15 +34,20 @@ export default async function EventPage() {
   const showCamarote = camaroteOnline || e.camarote.trim().length > 0;
   const time = e.startTime ? (e.endTime ? `${e.startTime} às ${e.endTime}` : `A partir das ${e.startTime}`) : null;
   const art = eventArt(e);
+  const mapLink = mapsHref(e);
   // "Open chop · Beer pong · DJ HS" vira três etiquetas; uma frase sem "·" continua como frase.
   const tags = e.tagline.split(/\s*[·•|]\s*/).filter(Boolean);
   // Contagem regressiva até o início (horário de Brasília). Sem horário definido, conta até o dia da festa.
-  const startsAt = date ? `${e.date}T${/^\d{2}:\d{2}$/.test(e.startTime ?? "") ? e.startTime : "00:00"}:00-03:00` : null;
+  const startsAt = date
+    ? `${e.date}T${/^\d{2}:\d{2}$/.test(e.startTime ?? "") ? e.startTime : "00:00"}:00-03:00`
+    : null;
   const upcoming = startsAt !== null && new Date(startsAt).getTime() > Date.now();
   // Faixa animada logo abaixo do topo: só informações reais da festa.
-  const ticker = [...(tags.length > 1 ? tags : [e.name]), date ? `${date.day} ${date.monthShort}` : null, e.venueName].filter(
-    (t): t is string => Boolean(t && t.trim()),
-  );
+  const ticker = [
+    ...(tags.length > 1 ? tags : [e.name]),
+    date ? `${date.day} ${date.monthShort}` : null,
+    e.venueName,
+  ].filter((t): t is string => Boolean(t && t.trim()));
 
   return (
     <>
@@ -87,9 +95,18 @@ export default async function EventPage() {
                   </span>
                 )}
                 <p>
-                  <strong>{date ? `${date.weekday}, ${date.long}` : <PendingText value={null} fallback="Data a confirmar" />}</strong>
+                  <strong>
+                    {date ? `${date.weekday}, ${date.long}` : <PendingText value={null} fallback="Data a confirmar" />}
+                  </strong>
                   <span>
-                    <IconPin size={15} /> <PendingText value={e.venueName} fallback="Local a confirmar" />
+                    <IconPin size={15} />{" "}
+                    {mapLink && e.venueName ? (
+                      <a href={mapLink} target="_blank" rel="noopener noreferrer" className="venue-link">
+                        {e.venueName}
+                      </a>
+                    ) : (
+                      <PendingText value={e.venueName} fallback="Local a confirmar" />
+                    )}
                     {e.startTime && <> · {e.startTime}</>}
                   </span>
                 </p>
@@ -192,6 +209,11 @@ export default async function EventPage() {
                   <PendingText value={e.venueName} />
                 </div>
                 {e.venueAddress && <div className="sub">{e.venueAddress}</div>}
+                {mapLink && (
+                  <a className="btn btn-ghost btn-sm map-link" href={mapLink} target="_blank" rel="noopener noreferrer">
+                    <IconPin size={14} /> Abrir no mapa
+                  </a>
+                )}
               </dd>
             </div>
             <div className="fact">
@@ -408,6 +430,36 @@ export default async function EventPage() {
             </div>
           )}
         </section>
+        {/* FOTOS DAS ÚLTIMAS FESTAS (só aparece quando há fotos no painel) */}
+        {preview.length > 0 && (
+          <section className="section" aria-labelledby="t-fotos">
+            <div className="container">
+              <span className="label">Já rolou</span>
+              <h2 className="section-title" id="t-fotos">
+                Fotos das <em>últimas festas</em>
+              </h2>
+              <ul className="gallery-grid">
+                {preview.map((p) => (
+                  <li key={p.id}>
+                    <Link href="/galeria" aria-label={`Ver fotos de ${p.album}`} className="gallery-thumb">
+                      <img
+                        src={`/api/galeria/${p.id}`}
+                        alt={p.caption ?? `Foto de ${p.album}`}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p style={{ marginTop: 14 }}>
+                <Link href="/galeria" className="btn btn-ghost">
+                  Ver todas as fotos
+                </Link>
+              </p>
+            </div>
+          </section>
+        )}
       </main>
 
       <SiteFooter event={e} />

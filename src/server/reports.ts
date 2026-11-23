@@ -1,3 +1,5 @@
+import { findBlock } from "@/lib/blocklist-match";
+import { listBlocked } from "./blocklist";
 import { searchableName } from "@/lib/validation";
 import type { Sql } from "./db";
 
@@ -227,20 +229,59 @@ export type GuardRow = {
   athletic: boolean;
   camarote: boolean;
   ticket_code: string;
+  checked_in_at: Date | null;
+  checked_in_by: string | null;
+  /** Bate com alguém da lista de bloqueio (calculado no servidor; o telefone não vai para a tela). */
+  blocked: boolean;
 };
 
 /**
  * Lista que a segurança enxerga: só ingressos aprovados da festa atual, em ordem alfabética.
- * Traz o mínimo para conferir quem chega (nome, categoria e código interno). Não traz telefone,
- * valores nem o código do QR Code.
+ * Traz o mínimo para conferir quem chega (nome, categoria, código interno e se já entrou). Não traz
+ * telefone, valores nem o código do QR Code.
  */
 export async function guardList(sql: Sql): Promise<GuardRow[]> {
-  return sql<GuardRow[]>`
-    SELECT full_name, category_label, athletic, camarote, ticket_code
-    FROM purchases
-    WHERE status = 'confirmed' AND edition = current_edition()
-    ORDER BY name_search ASC, confirmed_at ASC
-  `;
+  const [rows, rules] = await Promise.all([
+    sql<(Omit<GuardRow, "blocked"> & { buyer_phone: string | null })[]>`
+      SELECT full_name, category_label, athletic, camarote, ticket_code, checked_in_at, checked_in_by, buyer_phone
+      FROM purchases
+      WHERE status = 'confirmed' AND edition = current_edition()
+      ORDER BY name_search ASC, confirmed_at ASC
+    `,
+    listBlocked(sql),
+  ]);
+  return rows.map(({ buyer_phone, ...r }) => ({
+    ...r,
+    blocked: rules.length > 0 && findBlock(rules, [r.full_name], buyer_phone) !== null,
+  }));
+}
+
+/**
+ * Marca (ou desmarca) a entrada pela lista da segurança, pelo código interno do ingresso.
+ * Usa o mesmo registro de entrada do leitor de QR Code, então os dois ficam sempre iguais.
+ */
+export async function guardSetEntered(
+  sql: Sql,
+  ticketCode: string,
+  entered: boolean,
+  by: string,
+): Promise<{ checkedInAt: Date | null; checkedInBy: string | null } | null> {
+  const rows = entered
+    ? await sql<{ checked_in_at: Date | null; checked_in_by: string | null }[]>`
+        UPDATE purchases
+        SET checked_in_at = coalesce(checked_in_at, now()),
+            checked_in_by = CASE WHEN checked_in_at IS NULL THEN ${by.slice(0, 60)} ELSE checked_in_by END,
+            updated_at = now()
+        WHERE ticket_code = ${ticketCode} AND status = 'confirmed' AND edition = current_edition()
+        RETURNING checked_in_at, checked_in_by
+      `
+    : await sql<{ checked_in_at: Date | null; checked_in_by: string | null }[]>`
+        UPDATE purchases SET checked_in_at = NULL, checked_in_by = NULL, updated_at = now()
+        WHERE ticket_code = ${ticketCode} AND status = 'confirmed' AND edition = current_edition()
+        RETURNING checked_in_at, checked_in_by
+      `;
+  if (!rows[0]) return null;
+  return { checkedInAt: rows[0].checked_in_at, checkedInBy: rows[0].checked_in_by };
 }
 
 /** Todas as compras da festa atual (ou da edição pedida), da mais antiga para a mais recente. */

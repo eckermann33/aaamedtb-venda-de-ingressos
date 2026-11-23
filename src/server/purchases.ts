@@ -3,6 +3,8 @@ import { MAX_TICKETS_PER_ORDER, PAYMENT_WINDOW_MINUTES, RESERVATION_GRACE_MINUTE
 import { phoneDigits } from "@/lib/contact";
 import { ENTRY_CODE_ALPHABET } from "@/lib/entry-code";
 import { cleanName, searchableName, validateFullName, type PurchaseRequest } from "@/lib/validation";
+import { audit } from "./audit";
+import { BLOCKED_PUBLIC_MESSAGE, checkBlocked } from "./blocklist";
 import type { Sql, TxSql } from "./db";
 import { errorInfo, logger } from "./logger";
 import type { MercadoPagoClient, MpPayment } from "./mercadopago";
@@ -152,6 +154,17 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
       "Há nomes repetidos no pedido. Cada ingresso precisa de uma pessoa diferente.",
       400,
     );
+  }
+
+  // Lista de bloqueio da organização (nome de qualquer ingresso do pedido ou celular de quem compra).
+  const blocked = await checkBlocked(
+    sql,
+    tickets.map((t) => t.fullName),
+    buyerPhone,
+  );
+  if (blocked) {
+    await audit(sql, null, "purchase_blocked", { ruleId: blocked.rule.id, by: blocked.by });
+    throw new PurchaseError("blocked", BLOCKED_PUBLIC_MESSAGE, 403);
   }
 
   const existing = await findByClientRequestId(sql, input.clientRequestId);
@@ -818,6 +831,17 @@ export async function createManualTickets(sql: Sql, input: ManualTicketsInput): 
     throw new PurchaseError("invalid_price", "Valor inválido.", 400);
   }
   const note = input.note?.trim() ? input.note.trim().slice(0, 200) : null;
+  if (!input.athletic) {
+    const blocked = await checkBlocked(sql, names, phone);
+    if (blocked) {
+      const who = blocked.by === "phone" ? `O telefone ${phone}` : `${blocked.name}`;
+      throw new PurchaseError(
+        "blocked",
+        `${who} está na lista de bloqueados${blocked.rule.reason ? ` (${blocked.rule.reason})` : ""}. Tire da lista em Bloqueados se quiser lançar mesmo assim.`,
+        409,
+      );
+    }
+  }
 
   return sql.begin(async (tx) => {
     const settings = await loadSettings(tx, { forUpdate: true });

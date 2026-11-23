@@ -6,6 +6,7 @@ import { Satin, SiteFooter, SiteHeader } from "@/components/site";
 import { TicketQr } from "@/components/TicketQr";
 import { eventDateParts, formatDateTime } from "@/lib/dates";
 import { normalizeEntryCode } from "@/lib/entry-code";
+import { mapsHref } from "@/lib/maps";
 import { getSql } from "@/server/db";
 import { archivedEvent } from "@/server/editions";
 import { loadSettings } from "@/server/settings";
@@ -63,6 +64,13 @@ export default async function TicketPage(props: PageProps<"/ingresso/[code]">) {
               )}
               {e.venueName && ` · ${e.venueName}`}
             </p>
+            {valid && row.current && mapsHref(e) && (
+              <p style={{ margin: "0 0 14px" }}>
+                <a className="btn btn-ghost btn-sm" href={mapsHref(e)!} target="_blank" rel="noopener noreferrer">
+                  Como chegar (abrir no mapa)
+                </a>
+              </p>
+            )}
 
             {!valid ? (
               <div className="notice notice-danger" style={{ textAlign: "left" }}>

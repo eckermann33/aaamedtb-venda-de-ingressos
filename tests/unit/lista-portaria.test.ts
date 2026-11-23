@@ -126,7 +126,16 @@ describe("lista que a segurança enxerga", () => {
   it("não vaza telefone, valores nem o código do QR Code", async () => {
     await pay("Eva Dados");
     const [row] = await guardList(sql());
-    expect(Object.keys(row).sort()).toEqual(["athletic", "camarote", "category_label", "full_name", "ticket_code"]);
+    expect(Object.keys(row).sort()).toEqual([
+      "athletic",
+      "blocked",
+      "camarote",
+      "category_label",
+      "checked_in_at",
+      "checked_in_by",
+      "full_name",
+      "ticket_code",
+    ]);
   });
 
   it("ignora ingressos de uma festa anterior", async () => {

@@ -1,3 +1,4 @@
+import { NOMINAL_NOTICE } from "@/lib/blocklist-match";
 import type { Metadata } from "next";
 import { Satin, SiteFooter, SiteHeader } from "@/components/site";
 import { formatDateTime } from "@/lib/dates";
@@ -43,6 +44,13 @@ export default async function RulesPage() {
               <li key={r}>{r}</li>
             ))}
           </ul>
+
+          <h2>Nome igual ao documento</h2>
+          <p>{NOMINAL_NOTICE}</p>
+          <p>
+            A organização pode impedir a compra e a entrada de pessoas que já causaram problemas em festas anteriores
+            (brigas, agressões, danos).
+          </p>
 
           <h2>Maioridade</h2>
           <p>Na compra, o participante declara: “{AGE_TEXT}”</p>

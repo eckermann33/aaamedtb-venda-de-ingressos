@@ -1,3 +1,4 @@
+import { isMapsUrl } from "@/lib/maps";
 import { z } from "zod";
 import { POSTER_PATTERN } from "@/lib/event-display";
 import { audit } from "@/server/audit";
@@ -34,6 +35,17 @@ const schema = z.object({
   startTime: time,
   venueName: text(120),
   venueAddress: text(250),
+  mapsUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (v) => v === "" || isMapsUrl(v),
+      "Cole um link do Google Maps, Waze ou Apple Mapas (começando com https://)",
+    )
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional(),
   partner: text(80),
   about: z.string().trim().max(1500),
   camarote: z.string().trim().max(800),

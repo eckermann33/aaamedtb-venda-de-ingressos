@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import type { TermsContent } from "@/config/event";
 import { IconAlert, IconCard, IconCheck, IconExternal, IconLock, IconPix } from "@/components/icons";
 import { formatPhone, phoneDigits } from "@/lib/contact";
+import { NOMINAL_NOTICE } from "@/lib/blocklist-match";
 import { formatBRL } from "@/lib/money";
 import { AGE_TEXT, cleanName, validateFullName } from "@/lib/validation";
 
@@ -351,6 +352,13 @@ export default function CheckoutForm({
           ) : (
             <p className="hint">Limite de {maxTickets} ingressos por pedido.</p>
           )}
+
+          <div className="notice" role="note" style={{ marginBottom: 14 }}>
+            <IconAlert size={18} />
+            <span>
+              <strong>Nome igual ao documento.</strong> {NOMINAL_NOTICE}
+            </span>
+          </div>
 
           <div className="rules-box" aria-labelledby="t-rules">
             <h3 id="t-rules">Regras de entrada</h3>

@@ -16,6 +16,7 @@ export type NewEditionInput = Pick<
   | "startTime"
   | "venueName"
   | "venueAddress"
+  | "mapsUrl"
   | "partner"
   | "about"
   | "camarote"

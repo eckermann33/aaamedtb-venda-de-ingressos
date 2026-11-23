@@ -183,6 +183,15 @@ export default function SettingsForm({
           </div>
           {text("venueName", "Nome do local", { placeholder: "Ex.: Espaço X" })}
           {text("venueAddress", "Endereço do local", { placeholder: "Rua, número — bairro, cidade/UF" })}
+          {text("mapsUrl", "Link da localização exata (Google Maps)", {
+            span: true,
+            placeholder: "https://maps.app.goo.gl/...",
+          })}
+          <p className="hint span-2" style={{ marginTop: -6 }}>
+            No celular, abra o Google Maps, segure o dedo em cima do lugar exato da festa → Compartilhar → Copiar link,
+            e cole aqui. O site mostra o botão &quot;Abrir no mapa&quot;. Se ficar vazio, o botão faz uma busca pelo
+            nome e endereço do local.
+          </p>
           {text("partner", "Parceiro")}
           {text("ageRating", "Classificação etária")}
           {text("about", "Sobre a festa", { span: true, area: true })}

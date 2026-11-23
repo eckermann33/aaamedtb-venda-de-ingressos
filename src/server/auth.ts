@@ -191,3 +191,13 @@ export async function currentListAccess(): Promise<DoorAccess | null> {
   const [row] = await sql<{ on: boolean }[]>`SELECT list_code_hash IS NOT NULL AS on FROM settings WHERE id = 1`;
   return row?.on ? access : null;
 }
+
+/** Para as rotas da lista da segurança: exige acesso válido à lista e, em POST, que venha do próprio site. */
+export async function requireListApi(request: Request): Promise<DoorAccess | Response> {
+  if (request.method !== "GET" && request.method !== "HEAD" && !isSameOrigin(request)) {
+    return errorResponse("Origem não permitida.", 403, "forbidden");
+  }
+  const access = await currentListAccess();
+  if (!access) return errorResponse("Entre com o código da lista.", 401, "unauthorized");
+  return access;
+}

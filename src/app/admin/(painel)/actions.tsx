@@ -11,6 +11,8 @@ const LINKS = [
   { href: "/admin/atletica", label: "Atlética" },
   { href: "/admin/lista", label: "Lista de entrada" },
   { href: "/admin/portaria", label: "Portaria" },
+  { href: "/admin/bloqueados", label: "Bloqueados" },
+  { href: "/admin/galeria", label: "Fotos" },
   { href: "/admin/configuracoes", label: "Configurações" },
   { href: "/admin/auditoria", label: "Auditoria" },
 ];
@@ -843,6 +845,7 @@ type NewEditionValues = {
   startTime: string;
   venueName: string;
   venueAddress: string;
+  mapsUrl: string;
   partner: string;
   about: string;
   camarote: string;
@@ -986,6 +989,10 @@ export function NewEditionForm({
       })}
       {field("venueName", "Local (pode deixar vazio)")}
       {field("venueAddress", "Endereço (opcional)")}
+      {field("mapsUrl", "Link do local no Google Maps (opcional)", {
+        span: true,
+        hint: "No Google Maps, segure o dedo no ponto exato → Compartilhar → Copiar link. Vazio = busca pelo nome do local.",
+      })}
       {field("partner", "Parceiro / organização (opcional)")}
       {field("about", "Sobre a festa", { span: true, area: true })}
       {field("camarote", "Texto do camarote (vazio = sem camarote)", { span: true, area: true })}

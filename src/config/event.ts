@@ -30,6 +30,8 @@ export type EventInfo = {
   endTime: string | null;
   venueName: string | null;
   venueAddress: string | null;
+  /** Link da localização exata (Google Maps, Waze ou Apple Mapas). Vazio = busca pelo nome/endereço. */
+  mapsUrl?: string | null;
   ageRating: string;
   about: string;
   camarote: string;
@@ -65,6 +67,7 @@ export const DEFAULT_EVENT: EventInfo = {
   endTime: null, // PENDENTE (opcional)
   venueName: "Sítio Contatto",
   venueAddress: null, // opcional
+  mapsUrl: null, // opcional: link do Google Maps com o ponto exato
   ageRating: "Proibido para menores de 18 anos.",
   about:
     "A Chopada Final da Invictus é no Sítio Contatto, com open chop, beer pong e atração confirmada DJ HS. Organização: QG Conveniência. Apenas 1 lote de pulseiras! Universitários pagam preço especial apresentando a carteira de estudante na entrada.",

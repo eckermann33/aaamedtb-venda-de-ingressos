@@ -57,6 +57,9 @@ export default async function GuardPage() {
         athletic: r.athletic,
         camarote: r.camarote,
         code: r.ticket_code,
+        enteredAt: r.checked_in_at?.toISOString() ?? null,
+        enteredBy: r.checked_in_by,
+        blocked: r.blocked,
       }))}
     />
   );

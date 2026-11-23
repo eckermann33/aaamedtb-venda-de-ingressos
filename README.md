@@ -346,6 +346,14 @@ O sistema guarda várias festas. Para a próxima:
 
 O que acontece: a festa anterior vai para o arquivo com todos os ingressos (nada é apagado). Lotação, lista de entrada, resumo, ingressos manuais/Atlética e o leitor da portaria passam a contar só a festa nova; QR Codes da festa anterior são recusados na portaria; pedidos antigos mostram "Festa encerrada". As planilhas das festas anteriores ficam em **Começar nova festa → Festas anteriores**. Alertas de estorno de festas anteriores continuam aparecendo no Resumo.
 
+### 8.3. Lista da segurança, bloqueados, mapa e fotos
+
+- **Lista da segurança** (`/lista-portaria`): Painel → Portaria → "Lista para a segurança" gera um código próprio. Quem entra vê só os ingressos aprovados, com busca, e um botão **Entrou** para marcar quem já passou (com filtros Todos / Faltam / Entraram). A marcação é a mesma do leitor de QR Code e sincroniza entre os celulares a cada 20 segundos.
+- **Bloqueados** (Painel → Bloqueados): bloqueia pelo nome e/ou celular. A pessoa não consegue comprar pelo site (vê só "não foi possível concluir esta compra") nem ser lançada como ingresso manual; quem já tinha ingresso aparece no painel e em vermelho na lista da segurança. Nome bate sem acento/maiúsculas e ignorando "de/da/dos" (cadastre o nome completo); celular bate com ou sem o 9.
+- **Aviso de nome igual ao documento**: aparece na compra e em `/regras` (nome diferente ou compra para burlar bloqueio = novo ingresso cobrado ou entrada negada).
+- **Localização**: Configurações → "Link da localização exata" (Google Maps → segurar o dedo no lugar → Compartilhar → Copiar link). O site mostra "Abrir no mapa"; sem link, faz uma busca pelo nome e endereço do local.
+- **Fotos** (Painel → Fotos, site em `/galeria`): envie várias fotos de uma vez por festa/álbum. Elas são reduzidas no navegador (até 1920 px, JPEG, sem GPS) e guardadas no banco.
+
 ## 9. Serviços externos e custos
 
 Valores **de referência — confirme nos sites oficiais**, pois mudam com frequência e eu não consegui acessá-los deste ambiente:
