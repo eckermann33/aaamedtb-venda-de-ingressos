@@ -7,14 +7,23 @@ import { MAX_TICKETS_PER_ORDER } from "@/config/event";
 import { IconCalendar, IconPin } from "@/components/icons";
 import { eventDateParts } from "@/lib/dates";
 import { heroTitle } from "@/lib/event-display";
+import { ContactSignup } from "@/components/ContactSignup";
+import { Track } from "@/components/Track";
+import { isUuid } from "@/server/purchases";
+import { reorderData } from "@/server/recovery";
 import CheckoutForm from "./CheckoutForm";
 
 export const metadata: Metadata = { title: "Comprar ingresso" };
 
 export default async function BuyPage(props: PageProps<"/comprar">) {
-  const s = await getPublicSettings(getSql());
+  const sql = getSql();
+  const s = await getPublicSettings(sql);
   const query = await props.searchParams;
   const preselected = typeof query.categoria === "string" ? query.categoria : null;
+  // "Refazer pedido": link do WhatsApp/da página do pedido com os dados de um pedido que não foi pago.
+  const redo = typeof query.refazer === "string" && isUuid(query.refazer) ? query.refazer : null;
+  const initial = redo && s.canBuy ? await reorderData(sql, redo) : null;
+  const buyable = s.categories.filter((c) => !c.exhausted);
   const title = heroTitle(s.event);
   const date = eventDateParts(s.event.date);
 
@@ -47,9 +56,11 @@ export default async function BuyPage(props: PageProps<"/comprar">) {
               </p>
             )}
           </div>
+          {s.canBuy && <Track event="checkout_view" />}
           {s.canBuy ? (
             <CheckoutForm
-              categories={s.categories.map((c) => ({
+              initial={initial}
+              categories={buyable.map((c) => ({
                 id: c.id,
                 label: c.label,
                 priceCents: c.priceCents,
@@ -64,17 +75,37 @@ export default async function BuyPage(props: PageProps<"/comprar">) {
               entryMode={s.entryMode}
             />
           ) : (
-            <div className="card status-card">
-              <h2 className="status-title">{s.soldOut ? "Ingressos esgotados" : "Vendas fechadas"}</h2>
-              <p className="status-text">
-                {s.soldOut
-                  ? "Todos os ingressos foram vendidos ou estão reservados no momento. Reservas não pagas expiram em até 35 minutos — tente de novo mais tarde."
-                  : "As vendas online ainda não estão abertas. Fique de olho no Instagram da Atlética!"}
-              </p>
-              <Link className="btn btn-ghost" href="/">
-                Voltar para o evento
-              </Link>
-            </div>
+            <>
+              <div className="card status-card">
+                <h2 className="status-title">
+                  {s.past ? "Essa festa já rolou" : s.soldOut ? "Ingressos esgotados" : "Vendas fechadas"}
+                </h2>
+                <p className="status-text">
+                  {s.past
+                    ? "Valeu demais pra quem colou! Deixa seu WhatsApp aqui embaixo que a gente te avisa da próxima."
+                    : s.soldOut
+                      ? "Todos os ingressos foram vendidos ou estão reservados no momento. Reservas não pagas expiram em até 35 minutos: tente de novo mais tarde ou entre na lista de espera."
+                      : "As vendas online ainda não estão abertas. Deixa seu WhatsApp que a gente avisa quando abrir!"}
+                </p>
+                <Link className="btn btn-ghost" href="/">
+                  Voltar para o evento
+                </Link>
+              </div>
+              {s.soldOut && !s.past ? (
+                <ContactSignup
+                  kind="waitlist"
+                  title="Lista de espera"
+                  text="Se alguém desistir ou liberarem mais ingressos, a Atlética chama no WhatsApp na ordem da lista."
+                  categories={s.categories.map((c) => ({ id: c.id, label: c.label }))}
+                />
+              ) : (
+                <ContactSignup
+                  kind="notify"
+                  title={s.past ? "Me avise da próxima festa" : "Me avise quando abrir"}
+                  text="Só nome e WhatsApp. Você recebe uma mensagem quando a venda abrir."
+                />
+              )}
+            </>
           )}
         </div>
       </main>

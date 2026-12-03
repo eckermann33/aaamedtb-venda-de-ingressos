@@ -8,7 +8,7 @@ export const sql = () => getSql();
 /** Deixa o banco limpo e com o evento pronto para vender. */
 export async function resetDb(opts: { capacity?: number | null; salesOpen?: boolean; feeCents?: number } = {}) {
   const db = sql();
-  await db`TRUNCATE payments, purchases, webhook_events, audit_log, rate_limits, editions_archive, blocked_people, gallery_photos RESTART IDENTITY CASCADE`;
+  await db`TRUNCATE payments, purchases, webhook_events, audit_log, rate_limits, editions_archive, blocked_people, gallery_photos, ticket_lots, contact_signups, analytics_daily RESTART IDENTITY CASCADE`;
   const [terms] = await db<{ id: number }[]>`
     INSERT INTO terms_versions (content, content_hash)
     VALUES (${db.json({
@@ -28,6 +28,7 @@ export async function resetDb(opts: { capacity?: number | null; salesOpen?: bool
       service_fee_cents = ${opts.feeCents ?? 300},
       current_terms_version_id = ${terms.id},
       event = event || ${db.json({
+        date: "2099-11-21",
         startTime: "23:00",
         venueName: "Local Teste",
         venueAddress: "Rua Teste, 1",

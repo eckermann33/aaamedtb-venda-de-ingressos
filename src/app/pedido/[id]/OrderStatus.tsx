@@ -45,6 +45,8 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
   const failures = useRef(0);
   const waiting = WAITING.has(p.state);
   const countdown = useCountdown(waiting ? p.expiresAt : null);
+  // Volta para a compra com os mesmos nomes, categorias e celular já preenchidos.
+  const redo = `/comprar?refazer=${p.id}`;
 
   const refresh = useCallback(async () => {
     try {
@@ -245,8 +247,8 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
             O pagamento não foi aprovado e <strong>nenhum valor foi cobrado</strong>.{" "}
             {inList[0].toUpperCase() + inList.slice(1)}.
           </p>
-          <Link className="btn btn-lg" href="/comprar">
-            Tentar novamente
+          <Link className="btn btn-lg" href={redo}>
+            Tentar de novo (já vem preenchido)
           </Link>
         </>
       );
@@ -262,8 +264,8 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
             O prazo para pagar terminou e a reserva foi liberada. Nenhum valor foi cobrado. Se quiser, faça uma nova
             compra.
           </p>
-          <Link className="btn btn-lg" href="/comprar">
-            Comprar novamente
+          <Link className="btn btn-lg" href={redo}>
+            Refazer o pedido (já vem preenchido)
           </Link>
         </>
       );
@@ -276,8 +278,8 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
           </div>
           <h1 className="status-title">Pagamento cancelado</h1>
           <p className="status-text">Este pagamento foi cancelado e {inList}.</p>
-          <Link className="btn btn-lg" href="/comprar">
-            Comprar novamente
+          <Link className="btn btn-lg" href={redo}>
+            Refazer o pedido (já vem preenchido)
           </Link>
         </>
       );
@@ -320,8 +322,8 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
           </div>
           <h1 className="status-title">Não foi possível iniciar o pagamento</h1>
           <p className="status-text">Nenhum valor foi cobrado. Tente novamente em instantes.</p>
-          <Link className="btn btn-lg" href="/comprar">
-            Tentar novamente
+          <Link className="btn btn-lg" href={redo}>
+            Tentar de novo (já vem preenchido)
           </Link>
         </>
       );

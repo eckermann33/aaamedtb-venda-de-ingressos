@@ -6,9 +6,13 @@ import { useState } from "react";
 
 const LINKS = [
   { href: "/admin", label: "Resumo" },
+  { href: "/admin/graficos", label: "Gráficos" },
   { href: "/admin/compras", label: "Compras" },
+  { href: "/admin/nao-finalizaram", label: "Não finalizaram" },
   { href: "/admin/manual", label: "Ingresso manual" },
   { href: "/admin/atletica", label: "Atlética" },
+  { href: "/admin/lotes", label: "Lotes" },
+  { href: "/admin/contatos", label: "Contatos" },
   { href: "/admin/lista", label: "Lista de entrada" },
   { href: "/admin/portaria", label: "Portaria" },
   { href: "/admin/bloqueados", label: "Bloqueados" },

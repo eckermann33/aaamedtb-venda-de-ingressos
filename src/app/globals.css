@@ -1257,8 +1257,8 @@ fieldset.field {
 select.input {
   appearance: none;
   -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--neon) 50%),
-    linear-gradient(135deg, var(--neon) 50%, transparent 50%);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--neon) 50%), linear-gradient(135deg, var(--neon) 50%, transparent 50%);
   background-position:
     calc(100% - 20px) 50%,
     calc(100% - 14px) 50%;
@@ -1775,4 +1775,141 @@ table.data tr:hover td {
 
 [data-accent] .btn-ghost {
   border-color: rgba(var(--accent-rgb), 0.55);
+}
+
+/* Gráficos do painel (uma série só, cor neon; valor também escrito ou na dica) */
+.hbars {
+  display: grid;
+  gap: 8px;
+}
+.hbar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(90px, 32%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.92rem;
+  outline: none;
+}
+.hbar-label {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.hbar-track {
+  height: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.hbar-fill {
+  display: block;
+  height: 100%;
+  background: var(--neon);
+  border-radius: 0 4px 4px 0;
+}
+.hbar-value {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hbar:hover .hbar-fill,
+.hbar:focus-visible .hbar-fill,
+.col:hover .col-fill,
+.col:focus-visible .col-fill {
+  background: var(--neon-bright);
+}
+.cols-plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 160px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.col {
+  position: relative;
+  flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  outline: none;
+  min-width: 0;
+}
+.col-fill {
+  display: block;
+  width: 100%;
+  background: var(--neon);
+  border-radius: 4px 4px 0 0;
+  min-height: 0;
+}
+.cols-axis {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+}
+.cols-axis span {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.72rem;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: visible;
+}
+.hbar[data-tip]:hover::after,
+.hbar[data-tip]:focus-visible::after,
+.col[data-tip]:hover::after,
+.col[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #000;
+  color: var(--cream);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+.col[data-tip]:hover::after,
+.col[data-tip]:focus-visible::after {
+  bottom: 100%;
+}
+.col:first-child[data-tip]:hover::after,
+.col:first-child[data-tip]:focus-visible::after {
+  left: 0;
+  transform: none;
+}
+.col:last-child[data-tip]:hover::after,
+.col:last-child[data-tip]:focus-visible::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+/* Lista de espera / "me avise" */
+.signup-card {
+  display: grid;
+  gap: 14px;
+  text-align: left;
+  margin-top: 18px;
+}
+.signup-card .status-title,
+.signup-card .status-text {
+  margin: 0;
+}
+.lot-info {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.lot-info strong {
+  color: var(--neon);
+}
+.ticket-stub .lot-info {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
 }

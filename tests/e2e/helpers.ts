@@ -8,7 +8,7 @@ export const db = postgres(E2E_DB, { max: 2, idle_timeout: 2, onnotice: () => {}
 
 /** Evento configurado e vendas abertas (dados de TESTE, nunca de produção). */
 export async function readyEvent(opts: { capacity?: number | null; salesOpen?: boolean } = {}) {
-  await db`TRUNCATE payments, purchases, webhook_events, rate_limits, editions_archive RESTART IDENTITY CASCADE`;
+  await db`TRUNCATE payments, purchases, webhook_events, rate_limits, editions_archive, ticket_lots, contact_signups, analytics_daily RESTART IDENTITY CASCADE`;
   // Categorias usadas nos testes: feminino R$ 20 e masculino R$ 30 (as demais ficam inativas).
   await db`UPDATE ticket_categories SET active = false`;
   await db`
@@ -30,7 +30,7 @@ export async function readyEvent(opts: { capacity?: number | null; salesOpen?: b
   await db`
     UPDATE settings SET sales_open = ${opts.salesOpen ?? true}, capacity = ${opts.capacity ?? null}, edition = 1,
       service_fee_cents = 300, current_terms_version_id = ${terms.id},
-      event = event || ${db.json({ startTime: "23:00", venueName: "[TESTE] Local", venueAddress: "[TESTE] Rua 1", contactEmail: "teste@example.com" })}
+      event = event || ${db.json({ date: "2099-11-21", startTime: "23:00", venueName: "[TESTE] Local", venueAddress: "[TESTE] Rua 1", contactEmail: "teste@example.com" })}
   `;
   await fetch(`${MOCK_URL}/__mock/reset`, { method: "POST" });
 }

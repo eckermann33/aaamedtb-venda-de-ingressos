@@ -2,12 +2,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { MAX_TICKETS_PER_ORDER, PAYMENT_WINDOW_MINUTES, RESERVATION_GRACE_MINUTES } from "@/config/event";
 import { phoneDigits } from "@/lib/contact";
 import { ENTRY_CODE_ALPHABET } from "@/lib/entry-code";
+import { cleanSourceTag } from "@/lib/source";
 import { cleanName, searchableName, validateFullName, type PurchaseRequest } from "@/lib/validation";
 import { audit } from "./audit";
 import { BLOCKED_PUBLIC_MESSAGE, checkBlocked } from "./blocklist";
 import type { Sql, TxSql } from "./db";
 import { errorInfo, logger } from "./logger";
 import type { MercadoPagoClient, MpPayment } from "./mercadopago";
+import { allocateLots, categoryLots, loadLots } from "./lots";
 import { loadSettings, readiness } from "./settings";
 
 export type PurchaseStatus = "pending" | "confirmed" | "rejected" | "cancelled" | "expired" | "refunded" | "failed";
@@ -170,6 +172,7 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
   const existing = await findByClientRequestId(sql, input.clientRequestId);
   if (existing) return sameRequestOrThrow(sql, existing, tickets, input);
 
+  const sourceTag = cleanSourceTag(input.source);
   const windowMs = PAYMENT_WINDOW_MINUTES * 60_000;
   const reservationMs = windowMs + RESERVATION_GRACE_MINUTES * 60_000;
 
@@ -190,9 +193,16 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
       );
     }
     const camaroteCategory = settings.categories.find((c) => c.id === CAMAROTE_CATEGORY && c.active) ?? null;
-    const priced = tickets.map((t) => {
+    // Lotes automáticos: cada ingresso pega o lote vigente (o settings travado acima serializa a contagem).
+    const lots = allocateLots(
+      await loadLots(tx),
+      tickets.map((t) => t.categoryId),
+    );
+    const priced = tickets.map((t, i) => {
       const category = settings.categories.find((c) => c.id === t.categoryId && c.active);
       if (!category) throw new PurchaseError("invalid_category", "Categoria de ingresso inválida.", 400);
+      const lot = lots[i];
+      const basePriceCents = lot?.priceCents ?? category.priceCents;
       // Adicional de camarote: soma o valor da categoria "camarote" ao ingresso escolhido.
       const addon = t.camarote && category.id !== CAMAROTE_CATEGORY ? camaroteCategory : null;
       if (t.camarote && category.id !== CAMAROTE_CATEGORY && !addon) {
@@ -202,7 +212,9 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
         ...t,
         category,
         addon,
-        priceCents: category.priceCents + (addon?.priceCents ?? 0),
+        lot,
+        basePriceCents,
+        priceCents: basePriceCents + (addon?.priceCents ?? 0),
         label: addon ? `${category.label} + Camarote` : category.label,
       };
     });
@@ -225,12 +237,14 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
     const insert = (t: (typeof priced)[number], clientRequestId: string, leadId: string | null) => tx<PurchaseRow[]>`
       INSERT INTO purchases (
         client_request_id, lead_id, full_name, name_search, buyer_phone, category_id, category_label, camarote,
-        ticket_price_cents, fee_cents, amount_cents, payment_method, adult_confirmed, terms_version_id, terms_accepted_at, expires_at
+        ticket_price_cents, fee_cents, amount_cents, payment_method, adult_confirmed, terms_version_id, terms_accepted_at, expires_at,
+        lot_id, source_tag
       ) VALUES (
         ${clientRequestId}, ${leadId}, ${t.fullName}, ${searchableName(t.fullName)}, ${buyerPhone}, ${t.category.id}, ${t.label}, ${t.camarote},
         ${t.priceCents}, ${settings.serviceFeeCents}, ${t.priceCents + settings.serviceFeeCents},
         ${input.paymentMethod}, true, ${settings.termsVersionId}, now(),
-        now() + ${reservationMs / 1000} * interval '1 second'
+        now() + ${reservationMs / 1000} * interval '1 second',
+        ${t.lot?.id ?? null}, ${sourceTag}
       )
       ON CONFLICT (client_request_id) DO NOTHING
       RETURNING *
@@ -255,17 +269,18 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
   }
   const purchase = created.lead;
 
-  // Itens do checkout: um por categoria (com a quantidade) + a taxa de serviço por ingresso.
+  // Itens do checkout: um por categoria e lote (com a quantidade) + a taxa de serviço por ingresso.
   const byCategory = new Map<string, { id: string; title: string; quantity: number; unitPriceCents: number }>();
   for (const t of created.priced) {
-    const item = byCategory.get(t.category.id);
+    const key = t.lot ? `${t.category.id}:lote-${t.lot.id}` : t.category.id;
+    const item = byCategory.get(key);
     if (item) item.quantity += 1;
     else {
-      byCategory.set(t.category.id, {
+      byCategory.set(key, {
         id: t.category.id,
-        title: `Ingresso ${created.eventName} — ${t.category.label}`,
+        title: `Ingresso ${created.eventName} — ${t.category.label}${t.lot ? ` (${t.lot.label})` : ""}`,
         quantity: 1,
-        unitPriceCents: t.category.priceCents,
+        unitPriceCents: t.basePriceCents,
       });
     }
     if (t.addon) {
@@ -859,18 +874,24 @@ export async function createManualTickets(sql: Sql, input: ManualTicketsInput): 
         );
       }
     }
-    const price = input.priceCents ?? category.priceCents;
+    // Venda manual também ocupa o lote vigente (cortesia da Atlética não). Se os lotes da categoria
+    // acabaram, o painel ainda pode lançar: usa o preço da categoria (ou o valor informado).
+    const allLots = input.athletic ? [] : await loadLots(tx);
+    const taken = new Map<number, number>();
     const rows: PurchaseRow[] = [];
     for (const name of names) {
+      const lot = categoryLots(allLots, category.id, new Date(), taken).current;
+      if (lot) taken.set(lot.id, (taken.get(lot.id) ?? 0) + 1);
+      const price = input.priceCents ?? lot?.priceCents ?? category.priceCents;
       const [row] = await tx<PurchaseRow[]>`
         INSERT INTO purchases (
           client_request_id, full_name, name_search, buyer_phone, category_id, category_label,
           ticket_price_cents, fee_cents, amount_cents, payment_method, source, note, athletic, status,
-          adult_confirmed, terms_version_id, terms_accepted_at, ticket_code, entry_code, expires_at, confirmed_at
+          adult_confirmed, terms_version_id, terms_accepted_at, ticket_code, entry_code, expires_at, confirmed_at, lot_id
         ) VALUES (
           ${randomUUID()}, ${name}, ${searchableName(name)}, ${phone}, ${category.id}, ${input.label ?? category.label},
           ${price}, 0, ${price}, 'manual', 'manual', ${note}, ${input.athletic === true}, 'confirmed',
-          true, ${settings.termsVersionId}, now(), ${generateTicketCode()}, ${generateEntryCode()}, now(), now()
+          true, ${settings.termsVersionId}, now(), ${generateTicketCode()}, ${generateEntryCode()}, now(), now(), ${lot?.id ?? null}
         )
         RETURNING *
       `;

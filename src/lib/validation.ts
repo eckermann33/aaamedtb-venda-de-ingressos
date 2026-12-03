@@ -11,10 +11,7 @@ export function cleanName(raw: string): string {
 
 /** Versão do nome usada na busca: minúscula e sem acentos. */
 export function searchableName(raw: string): string {
-  return cleanName(raw)
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+  return cleanName(raw).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 // Letras (com acentos), espaços, apóstrofo, hífen e ponto.
@@ -41,16 +38,20 @@ export const purchaseRequestSchema = z.object({
   termsVersionId: z.number().int().positive(),
   // Ingressos adicionais do mesmo pedido (o titular acima é o primeiro ingresso). Máximo 10 no total.
   extraTickets: z
-    .array(z.object({
+    .array(
+      z.object({
         fullName: z.string().max(200),
         categoryId: z.string().regex(/^[a-z0-9-]{2,32}$/),
         camarote: z.boolean().optional(),
-      }))
+      }),
+    )
     .max(9)
     .optional(),
   paymentMethod: z.enum(["pix", "card"]),
   // Telefone/WhatsApp do comprador para avisos sobre o evento (ex.: cancelamento).
   buyerPhone: z.string().max(30),
+  // De onde a pessoa veio (instagram, whatsapp, link de divulgação). Opcional, sem dado pessoal.
+  source: z.string().max(40).optional(),
 });
 
 export type PurchaseRequest = z.infer<typeof purchaseRequestSchema>;

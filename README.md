@@ -354,6 +354,15 @@ O que acontece: a festa anterior vai para o arquivo com todos os ingressos (nada
 - **Localização**: Configurações → "Link da localização exata" (Google Maps → segurar o dedo no lugar → Compartilhar → Copiar link). O site mostra "Abrir no mapa"; sem link, faz uma busca pelo nome e endereço do local.
 - **Fotos** (Painel → Fotos, site em `/galeria`): envie várias fotos de uma vez por festa/álbum. Elas são reduzidas no navegador (até 1920 px, JPEG, sem GPS) e guardadas no banco.
 
+### 8.4. Lotes, lista de espera, quem não finalizou e gráficos
+
+- **Lotes** (Painel → Lotes): cadastre 1º lote, 2º lote... em cada categoria, com preço, quantidade e/ou data de virada (horário de Brasília). O site vende sempre o primeiro lote disponível e vira sozinho no que acontecer primeiro (acabar a quantidade ou chegar a data). "Encerrar agora" vira na hora. Sem lotes, vale o preço da categoria. Quando todos os lotes de uma categoria acabam, ela aparece como esgotada. Ingressos manuais usam o preço do lote vigente; cortesias da Atlética não contam.
+- **Não finalizaram** (Painel → Não finalizaram): quem começou a compra e não pagou (e não tem ingresso). O botão **WhatsApp** abre a conversa com mensagem pronta e um link `/comprar?refazer=...` que já traz nomes, categorias e celular preenchidos. Marque "chamado" para não mandar duas vezes. Na página do pedido expirado/recusado, o botão também refaz o pedido preenchido.
+- **Lista de espera / Me avise** (Painel → Contatos): quando esgota, o site mostra "Entrar na lista de espera"; com vendas fechadas ou festa que já passou, mostra "Me avise". Só nome + WhatsApp, com aceite. No painel tem a lista em ordem de chegada, botão de WhatsApp com mensagem pronta, "já comprou" automático e planilha.
+- **Gráficos** (Painel → Gráficos): vendas por dia, por categoria, horário das compras, lotes, funil do site (entrou → abriu a compra → preencheu → foi pagar → pagou) e origem de quem comprou. Para medir a origem, divulgue o link com `?src=`: `https://seusite/?src=instagram`, `?src=whatsapp`, `?src=grupo-med`... O contador não usa cookie nem guarda IP.
+
+Depois de atualizar o site, rode `npm run db:migrate` (cria as tabelas novas).
+
 ## 9. Serviços externos e custos
 
 Valores **de referência — confirme nos sites oficiais**, pois mudam com frequência e eu não consegui acessá-los deste ambiente:

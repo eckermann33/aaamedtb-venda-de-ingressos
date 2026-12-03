@@ -3,6 +3,7 @@ import { StatusBadge } from "@/components/admin";
 import { formatDateTime } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { getSql } from "@/server/db";
+import { publicCategories } from "@/server/public";
 import { getStats } from "@/server/reports";
 import { loadCategories } from "@/server/settings";
 import { CancelManualButton, ManualTicketsForm } from "../actions";
@@ -20,7 +21,7 @@ type ManualRow = {
 export default async function ManualTicketsPage() {
   const sql = getSql();
   const [categories, stats, recent] = await Promise.all([
-    loadCategories(sql, true),
+    loadCategories(sql, true).then((cats) => publicCategories(sql, cats)),
     getStats(sql),
     sql<ManualRow[]>`
       SELECT id, full_name, category_label, amount_cents, note, status, created_at
@@ -47,7 +48,11 @@ export default async function ManualTicketsPage() {
           <p className="hint">Nenhuma categoria ativa. Cadastre em Configurações.</p>
         ) : (
           <ManualTicketsForm
-            categories={categories.map((c) => ({ id: c.id, label: c.label, priceCents: c.priceCents }))}
+            categories={categories.map((c) => ({
+              id: c.id,
+              label: c.lot ? `${c.label} (${c.lot.label})` : c.label,
+              priceCents: c.priceCents,
+            }))}
           />
         )}
       </div>

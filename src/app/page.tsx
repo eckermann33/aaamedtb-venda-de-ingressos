@@ -3,7 +3,9 @@ import Link from "next/link";
 import { Countdown } from "@/components/Countdown";
 import { Crown, IconBan, IconCalendar, IconCheck, IconClock, IconId, IconInfo, IconPin } from "@/components/icons";
 import { PendingText, Satin, SiteFooter, SiteHeader } from "@/components/site";
-import { eventDateParts } from "@/lib/dates";
+import { ContactSignup } from "@/components/ContactSignup";
+import { Track } from "@/components/Track";
+import { eventDateParts, formatDateTime } from "@/lib/dates";
 import { heroTitle, posterOf } from "@/lib/event-display";
 import { mapsHref } from "@/lib/maps";
 import { formatBRL } from "@/lib/money";
@@ -12,7 +14,8 @@ import { eventArt } from "@/server/event-art";
 import { listAlbums } from "@/server/gallery";
 import { getPublicSettings } from "@/server/public";
 
-function SalesStatus({ salesOpen, soldOut }: { salesOpen: boolean; soldOut: boolean }) {
+function SalesStatus({ salesOpen, soldOut, past }: { salesOpen: boolean; soldOut: boolean; past: boolean }) {
+  if (past) return <>Essa festa já rolou</>;
   if (soldOut) return <>Ingressos esgotados</>;
   if (!salesOpen) return <>Vendas em breve</>;
   return <>Vendas indisponíveis no momento</>;
@@ -54,6 +57,7 @@ export default async function EventPage() {
       <Satin />
       <SiteHeader cta={s.canBuy} />
       <main id="conteudo" className={s.canBuy ? "has-mobile-buy" : undefined}>
+        <Track event="visit" />
         {/* TOPO ----------------------------------------------------------- */}
         <section className="hero">
           {art.banner && (
@@ -127,8 +131,13 @@ export default async function EventPage() {
                   </>
                 ) : (
                   <span className="btn btn-lg" aria-disabled="true">
-                    <SalesStatus salesOpen={s.salesOpen} soldOut={s.soldOut} />
+                    <SalesStatus salesOpen={s.salesOpen} soldOut={s.soldOut} past={s.past} />
                   </span>
+                )}
+                {!s.canBuy && (
+                  <a href="#avise" className="btn btn-ghost">
+                    {s.past ? "Me avise da próxima" : s.soldOut ? "Entrar na lista de espera" : "Me avise quando abrir"}
+                  </a>
                 )}
               </div>
 
@@ -235,7 +244,16 @@ export default async function EventPage() {
             <h2 className="section-title" id="t-ingressos">
               Ingressos <em>online</em>
             </h2>
-            {tickets.length === 0 && (
+            {s.past && (
+              <div className="notice" style={{ marginTop: 8 }}>
+                <IconInfo size={20} />
+                <span>
+                  <strong>Essa festa já rolou.</strong> Valeu demais pra quem colou! Deixa seu WhatsApp aqui embaixo que
+                  a gente te avisa quando abrir a venda da próxima.
+                </span>
+              </div>
+            )}
+            {!s.past && tickets.length === 0 && (
               <div className="notice" style={{ marginTop: 8 }}>
                 <IconInfo size={20} />
                 <span>
@@ -244,7 +262,7 @@ export default async function EventPage() {
               </div>
             )}
             <div className="tickets">
-              {tickets.map((c) => (
+              {(s.past ? [] : tickets).map((c) => (
                 <article className="ticket" key={c.id}>
                   <div className="ticket-main">
                     <span className="label">Pista · {e.name}</span>
@@ -256,7 +274,19 @@ export default async function EventPage() {
                       <small>R$</small>
                       {(c.priceCents / 100).toFixed(2).replace(".", ",")}
                     </div>
-                    {s.canBuy ? (
+                    {c.lot && !c.exhausted && (
+                      <p className="lot-info">
+                        <strong>{c.lot.label}</strong>
+                        {c.lot.endsAt && <> · até {formatDateTime(c.lot.endsAt)}</>}
+                        {c.lot.next && (
+                          <>
+                            {" "}
+                            · depois {c.lot.next.label}: {formatBRL(c.lot.next.priceCents)}
+                          </>
+                        )}
+                      </p>
+                    )}
+                    {s.canBuy && !c.exhausted ? (
                       <Link
                         className="btn"
                         href={`/comprar?categoria=${c.id}`}
@@ -266,7 +296,7 @@ export default async function EventPage() {
                       </Link>
                     ) : (
                       <span className="btn" aria-disabled="true">
-                        {s.soldOut ? "Esgotado" : "Em breve"}
+                        {s.soldOut || c.exhausted ? "Esgotado" : "Em breve"}
                       </span>
                     )}
                     {fee > 0 && (
@@ -297,6 +327,24 @@ export default async function EventPage() {
                 )}
               </span>
             </div>
+            {!s.canBuy && (
+              <div id="avise" style={{ scrollMarginTop: 90 }}>
+                {s.soldOut && !s.past ? (
+                  <ContactSignup
+                    kind="waitlist"
+                    title="Lista de espera"
+                    text="Esgotou, mas pode abrir vaga. Deixa seu nome e WhatsApp: se alguém desistir ou liberarem mais ingressos, a Atlética chama na ordem da lista."
+                    categories={tickets.map((c) => ({ id: c.id, label: c.label }))}
+                  />
+                ) : (
+                  <ContactSignup
+                    kind="notify"
+                    title={s.past ? "Me avise da próxima festa" : "Me avise quando abrir"}
+                    text="Só nome e WhatsApp. Você recebe uma mensagem quando a venda abrir."
+                  />
+                )}
+              </div>
+            )}
           </div>
         </section>
 

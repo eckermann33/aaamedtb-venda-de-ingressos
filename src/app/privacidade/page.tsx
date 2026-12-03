@@ -49,6 +49,10 @@ export default async function PrivacyPage() {
               Identificador e situação do pagamento informados pelo Mercado Pago. Não recebemos nem armazenamos dados de
               cartão.
             </li>
+            <li>
+              Lista de espera e &quot;me avise&quot;: nome e celular/WhatsApp que você deixa no site, só se marcar que
+              aceita receber a mensagem. Usamos apenas para avisar quando abrir vaga ou a venda da próxima festa.
+            </li>
           </ul>
           <p>
             Não pedimos CPF, endereço nem data de nascimento. Os dados digitados no ambiente do Mercado Pago (como
@@ -61,6 +65,10 @@ export default async function PrivacyPage() {
             <li>Vender o ingresso e controlar a entrada no evento (execução de contrato — art. 7º, V, da LGPD).</li>
             <li>Prestação de contas e obrigações legais e contábeis (art. 7º, II).</li>
             <li>Prevenção a fraudes e segurança da plataforma (art. 7º, IX — legítimo interesse).</li>
+            <li>
+              Avisar pelo WhatsApp quem entrou na lista de espera ou pediu aviso da próxima festa (consentimento — art.
+              7º, I). Para sair da lista, é só pedir pelo contato acima.
+            </li>
           </ul>
 
           <h2>Com quem compartilhamos</h2>
@@ -80,6 +88,11 @@ export default async function PrivacyPage() {
           <p>
             A área pública não usa cookies de rastreamento nem publicidade. O painel da organização usa apenas um cookie
             de sessão, necessário para o login.
+          </p>
+          <p>
+            Para saber quantas pessoas visitam o site e de onde vieram (por exemplo, Instagram ou WhatsApp), o site
+            guarda no seu navegador apenas a origem da visita, por até 30 dias, e envia ao servidor só uma contagem por
+            dia, sem cookie, sem IP e sem nada que identifique você.
           </p>
 
           <h2>Seus direitos</h2>

@@ -9,6 +9,7 @@ import { formatPhone, phoneDigits } from "@/lib/contact";
 import { NOMINAL_NOTICE } from "@/lib/blocklist-match";
 import { formatBRL } from "@/lib/money";
 import { AGE_TEXT, cleanName, validateFullName } from "@/lib/validation";
+import { currentSource, track } from "@/components/Track";
 
 type Category = { id: string; label: string; priceCents: number; description?: string | null };
 
@@ -21,6 +22,8 @@ type Props = {
   eventName: string;
   maxTickets: number;
   entryMode: "list" | "qrcode";
+  /** Dados de um pedido anterior não pago ("refazer pedido"). */
+  initial?: { phone: string; tickets: { fullName: string; categoryId: string; camarote: boolean }[] } | null;
 };
 
 type Extra = { key: string; name: string; categoryId: string; camarote: boolean };
@@ -50,18 +53,29 @@ export default function CheckoutForm({
   terms,
   maxTickets,
   entryMode,
+  initial,
 }: Props) {
   const qr = entryMode === "qrcode";
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const validCategory = (id: string | undefined) => (id && categories.some((c) => c.id === id) ? id : "");
+  const first = initial?.tickets[0];
+  const [name, setName] = useState(first?.fullName ?? "");
+  const [phone, setPhone] = useState(initial?.phone ? formatPhone(initial.phone) : "");
   const [categoryId, setCategoryId] = useState(
-    categories.some((c) => c.id === preselected) ? preselected! : categories.length === 1 ? categories[0].id : "",
+    validCategory(first?.categoryId) ||
+      (categories.some((c) => c.id === preselected) ? preselected! : categories.length === 1 ? categories[0].id : ""),
   );
   // Ingressos adicionais do mesmo pedido (cada um com o nome de quem vai entrar).
-  const [extras, setExtras] = useState<Extra[]>([]);
-  const [camarote, setCamarote] = useState(false);
+  const [extras, setExtras] = useState<Extra[]>(() =>
+    (initial?.tickets.slice(1, maxTickets) ?? []).map((t, i) => ({
+      key: `r${i}`,
+      name: t.fullName,
+      categoryId: validCategory(t.categoryId) || validCategory(first?.categoryId) || (categories[0]?.id ?? ""),
+      camarote: t.camarote,
+    })),
+  );
+  const [camarote, setCamarote] = useState(first?.camarote ?? false);
   const [adult, setAdult] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [method, setMethod] = useState<"pix" | "card">("pix");
@@ -134,6 +148,7 @@ export default function CheckoutForm({
     requestId.current = crypto.randomUUID();
     setServerError(null);
     setStep(2);
+    track("checkout_review");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -162,6 +177,7 @@ export default function CheckoutForm({
           termsVersionId,
           paymentMethod: method,
           buyerPhone: phone,
+          source: currentSource(),
         }),
       });
       const data = await res.json().catch(() => null);

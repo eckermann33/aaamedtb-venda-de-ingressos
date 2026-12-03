@@ -28,6 +28,8 @@ test("nova festa: arquiva a Party do Saco Cheio e o site passa a mostrar a Chopa
   // O formulário já vem com a Chopada Final (dados preparados no código).
   await expect(page.getByLabel("Nome da festa")).toHaveValue("Chopada Final da Invictus");
   await expect(page.getByLabel("Data")).toHaveValue("2026-11-21");
+  // A data real da Chopada já passou no calendário; o teste usa uma data futura para o site seguir vendendo.
+  await page.getByLabel("Data").fill("2099-11-21");
   await expect(page.getByLabel("Cartaz", { exact: true })).toHaveValue("/images/cartaz-chopada-final.webp");
   await expect(page.getByLabel("Taxa de serviço por ingresso (R$)")).toHaveValue("5,00");
   await expect(page.getByLabel("Nome da categoria 1")).toHaveValue("Universitária feminina");
