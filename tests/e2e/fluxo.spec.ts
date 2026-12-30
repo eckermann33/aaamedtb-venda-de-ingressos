@@ -3,6 +3,8 @@ import {
   createPurchaseViaApi,
   db,
   fillStep1,
+  generatePix,
+  lastPix,
   loginAdmin,
   mockPayment,
   mockState,
@@ -45,7 +47,7 @@ test("4/5. formulário bloqueia campos vazios, nome só com espaços e falta de 
   await expect(page.getByText("Confira seu pedido")).toHaveCount(0);
 });
 
-test("1/6/8/11. compra feminina por Pix no Checkout Pro: pendente, webhook repetido e confirmação na tela", async ({
+test("1/6/8/11. compra feminina por Pix na página: pendente, webhook repetido e confirmação na tela", async ({
   page,
 }) => {
   await fillStep1(page, "Ana Beatriz Moreira", "Feminino");
@@ -53,34 +55,31 @@ test("1/6/8/11. compra feminina por Pix no Checkout Pro: pendente, webhook repet
   await expect(page.locator(".summary")).toContainText("(42) 99999-8888");
   await expect(page.locator(".summary")).toContainText("Taxa de serviço");
   await expect(page.locator(".summary .total")).toContainText("R$ 23,00");
-  // Pix não pede e-mail: o comprador digita o que for preciso direto no Mercado Pago.
-  await expect(page.getByLabel("E-mail para o Pix")).toHaveCount(0);
-  await page.getByRole("button", { name: "Pagar R$ 23,00 com Pix" }).click();
 
-  // Redirecionado ao checkout do Mercado Pago (simulado), só com Pix.
-  await expect(page.getByText("SIMULADOR LOCAL")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Pagar com Pix" })).toBeVisible();
+  // Sem e-mail, o Pix não é gerado.
+  await page.getByRole("button", { name: "Gerar Pix de R$ 23,00" }).click();
+  await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
+  expect(await db`SELECT 1 FROM purchases`).toHaveLength(0);
+
+  await generatePix(page);
+  await expect(page.getByRole("img", { name: "QR Code do Pix" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copiar código Pix" })).toBeVisible();
   const [purchase] = await db`SELECT id, amount_cents, status FROM purchases`;
   expect(purchase).toMatchObject({ amount_cents: 2300, status: "pending" });
   const state = await mockState();
-  const pref = state.preferences[0];
-  expect(pref.items.map((i: { unit_price: number }) => i.unit_price)).toEqual([20, 3]);
-  const excluded = pref.payment_methods.excluded_payment_types.map((t: { id: string }) => t.id);
-  expect(excluded).toContain("credit_card");
-  expect(excluded).not.toContain("bank_transfer"); // Pix é "bank_transfer" no Mercado Pago
-  expect(pref.external_reference).toBe(purchase.id);
-  const call = state.requests.find((r: { path: string }) => r.path.startsWith("/checkout/preferences"));
-  expect(call.idempotencyKey).toBe(`pref-${purchase.id}`);
-
-  // O comprador gera o Pix e volta ao site para esperar: pendente, nada confirmado.
-  await page.locator("#pix-gerar").click();
-  await expect(page.getByRole("heading", { name: /Aguardando pagamento/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Ir para o Pix no Mercado Pago/ })).toBeVisible();
-  expect((await db`SELECT status FROM purchases`)[0].status).toBe("pending");
+  expect(state.preferences).toHaveLength(0);
+  const call = state.requests.find((r: { path: string }) => r.path === "/v1/payments");
+  expect(call.idempotencyKey).toBe(`pix-${purchase.id}`);
+  expect(call.body).toMatchObject({
+    transaction_amount: 23,
+    payment_method_id: "pix",
+    external_reference: purchase.id,
+    payer: { email: "comprador@example.com" },
+  });
+  expect(call.body.date_of_expiration).toMatch(/-03:00$/);
 
   // Mercado Pago aprova e envia o mesmo webhook 3 vezes.
-  const [pay] = await db`SELECT mp_payment_id FROM payments`;
-  const r = await mockPayment(pay.mp_payment_id, { status: "approved", times: 3 });
+  const r = await mockPayment((await lastPix()).id, { status: "approved", times: 3 });
   expect(r.webhookStatuses).toEqual([200, 200, 200]);
   await expect(page.getByRole("heading", { name: "Pagamento aprovado!" })).toBeVisible({ timeout: 20_000 });
 
@@ -88,7 +87,7 @@ test("1/6/8/11. compra feminina por Pix no Checkout Pro: pendente, webhook repet
   expect(rows).toHaveLength(1);
   expect(rows[0].status).toBe("confirmed");
   const events = await db`SELECT result FROM webhook_events ORDER BY id`;
-  expect(events.map((e) => e.result)).toEqual(["updated", "confirmed", "already_confirmed", "already_confirmed"]);
+  expect(events.map((e) => e.result)).toEqual(["confirmed", "already_confirmed", "already_confirmed"]);
 });
 
 test("vários ingressos: 2 pessoas no mesmo pedido, um pagamento só, os dois nomes na lista", async ({ page }) => {
@@ -106,20 +105,11 @@ test("vários ingressos: 2 pessoas no mesmo pedido, um pagamento só, os dois no
   await expect(page.locator(".summary")).toContainText("Rodrigo Pires Neto · Masculino · R$ 30,00");
   await expect(page.locator(".summary")).toContainText("Taxa de serviço (2 × R$ 3,00)");
   await expect(page.locator(".summary .total")).toContainText("R$ 56,00");
-  await page.getByRole("button", { name: "Pagar R$ 56,00 com Pix" }).click();
-
-  await expect(page.getByText("SIMULADOR LOCAL")).toBeVisible();
-  const pref = (await mockState()).preferences[0];
-  expect(pref.items.map((i: { quantity: number; unit_price: number }) => [i.quantity, i.unit_price])).toEqual([
-    [1, 20],
-    [1, 30],
-    [2, 3],
-  ]);
-  await page.locator("#pix-gerar").click();
-  await expect(page.getByRole("heading", { name: /Aguardando pagamento/ })).toBeVisible();
-  const [pay] = await db`SELECT mp_payment_id, amount_cents FROM payments`;
-  expect(pay.amount_cents).toBe(5600);
-  await mockPayment(pay.mp_payment_id, { status: "approved" });
+  await expect(page.getByRole("button", { name: "Gerar Pix de R$ 56,00" })).toBeVisible();
+  await generatePix(page);
+  const pay = await lastPix();
+  expect(pay.transaction_amount).toBe(56);
+  await mockPayment(pay.id, { status: "approved" });
   await expect(page.getByRole("heading", { name: "Pagamento aprovado!" })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".summary")).toContainText("Rodrigo Pires Neto");
 
@@ -162,6 +152,7 @@ test("API recusa mais de 10 ingressos e pedido maior que as vagas restantes", as
     termsAccepted: true,
     termsVersionId: settings.t,
     paymentMethod: "pix",
+    payerEmail: "comprador@example.com",
     buyerPhone: "42999998888",
   });
   const tooMany = await request.post("/api/purchases", { headers: { Origin: baseURL! }, data: mk(10) });
@@ -189,8 +180,8 @@ test("camarote como adicional: marcar na compra soma R$ 30 e só-camarote aparec
     await page.getByRole("button", { name: /Continuar/ }).click();
     await expect(page.locator(".summary")).toContainText("Feminino + Camarote");
     await expect(page.locator(".summary .total")).toContainText("R$ 53,00");
-    await page.getByRole("button", { name: "Pagar R$ 53,00 com Pix" }).click();
-    await expect(page.getByText("SIMULADOR LOCAL")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Gerar Pix de R$ 53,00" })).toBeVisible();
+    await generatePix(page);
     const [row] = await db`SELECT amount_cents, camarote, category_label FROM purchases`;
     expect(row).toMatchObject({ amount_cents: 5300, camarote: true, category_label: "Feminino + Camarote" });
   } finally {
@@ -228,20 +219,17 @@ test("10. cartão recusado mostra o estado e não entra na lista", async ({ page
   expect(row).toMatchObject({ status: "pending", payment_status: "rejected" });
 });
 
-test("9. Pix pendente continua aguardando; se o MP cancelar, pode tentar de novo; vencida a reserva, expira", async ({
-  page,
-}) => {
+test("9. Pix pendente continua aguardando; cancelado pede pra refazer; vencida a reserva, expira", async ({ page }) => {
   await fillStep1(page, "Julia Fernandes Rocha", "Feminino");
-  await page.getByRole("button", { name: /com Pix/ }).click();
-  await page.locator("#pix-gerar").click();
-  await expect(page.getByRole("heading", { name: /Aguardando pagamento/ })).toBeVisible();
+  await generatePix(page);
 
-  const [pay] = await db`SELECT mp_payment_id FROM payments`;
-  await mockPayment(pay.mp_payment_id, { status: "cancelled", status_detail: "expired" });
+  await mockPayment((await lastPix()).id, { status: "cancelled", status_detail: "expired" });
   await expect(page.getByText("O último pagamento não foi concluído")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("link", { name: /Ir para o Pix no Mercado Pago/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copiar código Pix" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Refazer o pedido/ })).toBeVisible();
 
   await db`UPDATE purchases SET expires_at = now() - interval '1 minute'`;
+  await page.reload();
   await expect(page.getByRole("heading", { name: "Pagamento expirado" })).toBeVisible({ timeout: 20_000 });
 });
 
@@ -249,14 +237,12 @@ test("12. comprador fecha o navegador antes da confirmação: webhook confirma m
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await fillStep1(page, "Larissa Campos Dias", "Feminino");
-  await page.getByRole("button", { name: /com Pix/ }).click();
-  await page.locator("#pix-gerar").click();
-  await expect(page.getByRole("heading", { name: /Aguardando pagamento/ })).toBeVisible();
-  const [p] =
-    await db`SELECT purchases.id, payments.mp_payment_id FROM purchases JOIN payments ON payments.purchase_id = purchases.id`;
+  await generatePix(page);
+  const [p] = await db`SELECT id FROM purchases`;
+  const pix = await lastPix();
   await ctx.close(); // fechou o navegador
 
-  await mockPayment(p.mp_payment_id, { status: "approved" });
+  await mockPayment(pix.id, { status: "approved" });
   const [row] = await db`SELECT status FROM purchases WHERE id = ${p.id}`;
   expect(row.status).toBe("confirmed");
 });
@@ -270,7 +256,7 @@ test("13. API ignora preço adulterado e bloqueia requisições de outra origem 
     adultConfirmed: true,
     termsAccepted: true,
     termsVersionId: settings.t,
-    paymentMethod: "pix",
+    paymentMethod: "card",
     buyerPhone: "42999998888",
     amountCents: 1,
     priceCents: 1,
@@ -342,8 +328,7 @@ test("18. vendas fechadas: página e API recusam compras", async ({ page, reques
 test("19. lotação: com 1 vaga reservada, o próximo comprador vê 'esgotado'", async ({ page }) => {
   await readyEvent({ capacity: 1 });
   await fillStep1(page, "Primeira Pessoa Teste", "Feminino");
-  await page.getByRole("button", { name: /com Pix/ }).click();
-  await expect(page.getByText("SIMULADOR LOCAL")).toBeVisible();
+  await generatePix(page);
   await page.goto("/comprar");
   await expect(page.getByRole("heading", { name: "Ingressos esgotados" })).toBeVisible();
 });

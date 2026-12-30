@@ -55,8 +55,9 @@ export default async function PrivacyPage() {
             </li>
           </ul>
           <p>
-            Não pedimos CPF, endereço nem data de nascimento. Os dados digitados no ambiente do Mercado Pago (como
-            e-mail, CPF ou cartão) são tratados por ele e <strong>não chegam à Atlética</strong>. Para limitar abusos,
+            Não pedimos CPF, endereço nem data de nascimento. Para pagar com Pix pedimos um e-mail, que é enviado ao
+            Mercado Pago para gerar o código e <strong>não é guardado pela Atlética</strong>. Os dados digitados no
+            ambiente do Mercado Pago (como CPF ou cartão) são tratados por ele. Para limitar abusos,
             usamos temporariamente uma versão cifrada (hash) do endereço IP, descartada em até 24 horas.
           </p>
 

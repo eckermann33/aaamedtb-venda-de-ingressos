@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getSql } from "@/server/db";
-import type { MercadoPagoClient, MpPayment, PreferenceInput } from "@/server/mercadopago";
+import type { MercadoPagoClient, MpPayment, PixInput, PreferenceInput } from "@/server/mercadopago";
 import type { PurchaseRequest } from "@/lib/validation";
 
 export const sql = () => getSql();
@@ -50,10 +50,25 @@ export async function resetDb(opts: { capacity?: number | null; salesOpen?: bool
 export class FakeMp implements MercadoPagoClient {
   payments = new Map<string, MpPayment>();
   prefCalls: PreferenceInput[] = [];
+  pixCalls: PixInput[] = [];
   refunds: string[] = [];
   fail = false;
   private seq = 5000;
 
+  async createPixPayment(input: PixInput) {
+    if (this.fail) throw new Error("MP fora do ar");
+    this.pixCalls.push(input);
+    const p: MpPayment = {
+      id: this.seq++,
+      status: "pending",
+      external_reference: input.purchaseId,
+      transaction_amount: input.amountCents / 100,
+      currency_id: "BRL",
+      point_of_interaction: { transaction_data: { qr_code: `pix-copia-e-cola-${input.purchaseId}` } },
+    };
+    this.payments.set(String(p.id), p);
+    return { ...p };
+  }
   async createCheckoutPreference(input: PreferenceInput) {
     if (this.fail) throw new Error("MP fora do ar");
     this.prefCalls.push(input);
@@ -79,8 +94,12 @@ export class FakeMp implements MercadoPagoClient {
     over: Partial<MpPayment> = {},
   ): MpPayment {
     const pix = purchase.payment_method === "pix";
+    // No Pix, o pagamento criado junto com o pedido é o mesmo que depois muda de estado.
+    const open = pix
+      ? [...this.payments.values()].find((x) => x.external_reference === purchase.id && x.status === "pending")
+      : undefined;
     const p: MpPayment = {
-      id: this.seq++,
+      id: open ? open.id : this.seq++,
       status,
       status_detail: status === "pending" ? "pending_waiting_transfer" : undefined,
       external_reference: purchase.id,
@@ -112,6 +131,7 @@ export function request(termsVersionId: number, over: Partial<PurchaseRequest> =
     termsAccepted: true,
     termsVersionId,
     paymentMethod: "pix",
+    payerEmail: "comprador@example.com",
     buyerPhone: "(42) 99999-8888",
     ...over,
   };

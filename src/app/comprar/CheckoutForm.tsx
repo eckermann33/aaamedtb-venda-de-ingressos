@@ -22,6 +22,8 @@ type Props = {
   eventName: string;
   maxTickets: number;
   entryMode: "list" | "qrcode";
+  /** A festa tem camarote (texto cadastrado no painel), mesmo sem venda pelo site. */
+  camaroteAtDoor: boolean;
   /** Dados de um pedido anterior não pago ("refazer pedido"). */
   initial?: { phone: string; tickets: { fullName: string; categoryId: string; camarote: boolean }[] } | null;
 };
@@ -34,6 +36,8 @@ const CAMAROTE = "camarote";
 function searchKey(raw: string): string {
   return cleanName(raw).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function remember(id: string) {
   // Conveniência: lembra os pedidos feitos neste aparelho (não é registro oficial).
@@ -54,6 +58,7 @@ export default function CheckoutForm({
   maxTickets,
   entryMode,
   initial,
+  camaroteAtDoor,
 }: Props) {
   const qr = entryMode === "qrcode";
   const router = useRouter();
@@ -79,6 +84,7 @@ export default function CheckoutForm({
   const [adult, setAdult] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [method, setMethod] = useState<"pix" | "card">("pix");
+  const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -155,6 +161,11 @@ export default function CheckoutForm({
   async function pay(ev: React.FormEvent) {
     ev.preventDefault();
     if (submitting) return;
+    if (method === "pix" && !EMAIL.test(email.trim())) {
+      setErrors({ email: "Informe um e-mail válido." });
+      document.getElementById("f-email")?.focus();
+      return;
+    }
     setErrors({});
     setServerError(null);
     setSubmitting(true);
@@ -177,6 +188,7 @@ export default function CheckoutForm({
           termsVersionId,
           paymentMethod: method,
           buyerPhone: phone,
+          payerEmail: method === "pix" ? email.trim() : undefined,
           source: currentSource(),
         }),
       });
@@ -192,7 +204,7 @@ export default function CheckoutForm({
       }
       const purchase = data.purchase as { id: string; checkoutUrl: string | null; state: string };
       remember(purchase.id);
-      // Pix e cartão são pagos no ambiente do Mercado Pago (Checkout Pro).
+      // Cartão é pago no ambiente do Mercado Pago; o Pix aparece na própria página do pedido.
       if (purchase.checkoutUrl) {
         window.location.assign(purchase.checkoutUrl);
         return;
@@ -499,9 +511,11 @@ export default function CheckoutForm({
             <span>
               {count > 1 ? "Cada ingresso é individual e nominal." : "Ingresso individual e nominal."} Entrada só para
               maiores de 18 anos, com documento oficial com foto.{" "}
-              {categories.some((c) => c.id === "camarote")
-                ? "Camarote é uma categoria própria de ingresso."
-                : "O camarote é vendido à parte, na entrada."}{" "}
+              {camaroteCategory
+                ? "Camarote é uma categoria própria de ingresso. "
+                : camaroteAtDoor
+                  ? "O camarote é vendido à parte, na entrada. "
+                  : ""}
               Sem cobranças além do total acima.
             </span>
           </div>
@@ -521,7 +535,7 @@ export default function CheckoutForm({
                   <span className="choice-title">
                     <IconPix size={20} /> Pix
                   </span>
-                  <span className="choice-sub">Aprovação na hora, QR Code no Mercado Pago</span>
+                  <span className="choice-sub">Aprovação na hora, QR Code aqui no site</span>
                 </span>
                 <span className="choice-check" aria-hidden>
                   <IconCheck size={14} />
@@ -548,17 +562,43 @@ export default function CheckoutForm({
             </div>
           </fieldset>
 
-          <div className="notice" style={{ marginBottom: 18 }}>
-            <IconExternal size={20} />
-            <span>
-              {method === "pix"
-                ? "Você será levado ao ambiente seguro do Mercado Pago, onde aparece o QR Code do Pix e o código copia e cola."
-                : "Você será levado ao ambiente seguro do Mercado Pago para digitar os dados do cartão. Nós não vemos nem guardamos os dados do seu cartão."}{" "}
-              {qr
-                ? "Depois do pagamento, você volta para cá e recebe o ingresso com QR Code."
-                : "Depois do pagamento, você volta para cá e seu nome entra na lista."}
-            </span>
-          </div>
+          {method === "pix" ? (
+            <div className="field" style={{ marginTop: 16 }}>
+              <label htmlFor="f-email">E-mail para o Pix</label>
+              <input
+                id="f-email"
+                className="input"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="voce@email.com"
+                value={email}
+                maxLength={254}
+                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby="h-email"
+              />
+              <span className="hint" id="h-email">
+                Exigido pelo Mercado Pago para gerar o Pix. É enviado só para eles: a Atlética não guarda seu e-mail.
+              </span>
+              {errors.email && (
+                <span className="field-error" role="alert">
+                  {errors.email}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="notice" style={{ marginBottom: 18 }}>
+              <IconExternal size={20} />
+              <span>
+                Você será levado ao ambiente seguro do Mercado Pago para digitar os dados do cartão. Nós não vemos nem
+                guardamos os dados do seu cartão.{" "}
+                {qr
+                  ? "Depois do pagamento, você volta para cá e recebe o ingresso com QR Code."
+                  : "Depois do pagamento, você volta para cá e seu nome entra na lista."}
+              </span>
+            </div>
+          )}
 
           {serverError && (
             <div className="notice notice-danger" role="alert" style={{ marginBottom: 16 }}>
@@ -573,7 +613,7 @@ export default function CheckoutForm({
                 <span className="spinner" aria-hidden /> Processando…
               </>
             ) : method === "pix" ? (
-              <>Pagar {formatBRL(total)} com Pix</>
+              <>Gerar Pix de {formatBRL(total)}</>
             ) : (
               <>Pagar {formatBRL(total)} com cartão</>
             )}
