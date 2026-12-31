@@ -8,7 +8,7 @@ import { audit } from "./audit";
 import { BLOCKED_PUBLIC_MESSAGE, checkBlocked } from "./blocklist";
 import type { Sql, TxSql } from "./db";
 import { errorInfo, logger } from "./logger";
-import type { MercadoPagoClient, MpPayment } from "./mercadopago";
+import { MercadoPagoError, type MercadoPagoClient, type MpPayment } from "./mercadopago";
 import { allocateLots, categoryLots, loadLots } from "./lots";
 import { loadSettings, readiness } from "./settings";
 
@@ -39,6 +39,8 @@ export type PurchaseRow = {
   mp_payment_id: string | null;
   mp_preference_id: string | null;
   checkout_url: string | null;
+  /** "Copia e cola" do Pix mostrado na página do pedido. */
+  pix_qr_code: string | null;
   ticket_code: string | null;
   expires_at: Date;
   confirmed_at: Date | null;
@@ -167,6 +169,10 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
   if (blocked) {
     await audit(sql, null, "purchase_blocked", { ruleId: blocked.rule.id, by: blocked.by });
     throw new PurchaseError("blocked", BLOCKED_PUBLIC_MESSAGE, 403);
+  }
+
+  if (input.paymentMethod === "pix" && !input.payerEmail) {
+    throw new PurchaseError("email_required", "Informe um e-mail para gerar o Pix.", 400);
   }
 
   const existing = await findByClientRequestId(sql, input.clientRequestId);
@@ -307,19 +313,35 @@ export async function createPurchase(deps: CreateDeps, input: PurchaseRequest): 
   }
 
   try {
-    // Pix e cartão usam o Checkout Pro: o comprador é levado ao ambiente do Mercado Pago.
-    const preference = await mp.createCheckoutPreference({
-      method: purchase.payment_method as "pix" | "card",
-      purchaseId: purchase.id,
-      items,
-      expiresAt: new Date(Date.now() + windowMs),
-      backUrl: `${deps.appUrl}/pedido/${purchase.id}`,
-      statementDescriptor: created.statementDescriptor,
-    });
-    await sql`
-      UPDATE purchases SET mp_preference_id = ${preference.id}, checkout_url = ${preference.init_point}, updated_at = now()
-      WHERE id = ${purchase.id}
-    `;
+    if (purchase.payment_method === "pix") {
+      // O Pix é criado direto pela API e aparece na própria página do pedido.
+      const payment = await mp.createPixPayment({
+        purchaseId: purchase.id,
+        amountCents: created.priced.reduce((sum, t) => sum + t.priceCents + created.fee, 0),
+        description: `Ingresso ${created.eventName}`,
+        payerEmail: input.payerEmail!,
+        // O Mercado Pago exige pelo menos 30 minutos: 1 a mais para não recusar por segundos.
+        expiresAt: new Date(Date.now() + windowMs + 60_000),
+      });
+      const qrCode = payment.point_of_interaction?.transaction_data?.qr_code;
+      if (!qrCode) throw new MercadoPagoError("Resposta do Pix sem QR Code", 0);
+      await sql`
+        UPDATE purchases SET pix_qr_code = ${qrCode}, payment_status = ${payment.status}, updated_at = now()
+        WHERE id = ${purchase.id} AND status = 'pending'
+      `;
+    } else {
+      const preference = await mp.createCheckoutPreference({
+        purchaseId: purchase.id,
+        items,
+        expiresAt: new Date(Date.now() + windowMs),
+        backUrl: `${deps.appUrl}/pedido/${purchase.id}`,
+        statementDescriptor: created.statementDescriptor,
+      });
+      await sql`
+        UPDATE purchases SET mp_preference_id = ${preference.id}, checkout_url = ${preference.init_point}, updated_at = now()
+        WHERE id = ${purchase.id}
+      `;
+    }
   } catch (err) {
     logger.error("Falha ao iniciar pagamento no Mercado Pago", { purchaseId: purchase.id, ...errorInfo(err) });
     await sql`
@@ -669,6 +691,8 @@ export type PublicPurchase = {
   expiresAt: string;
   confirmedAt: string | null;
   checkoutUrl: string | null;
+  /** Só enquanto o Pix ainda pode ser pago. */
+  pixCode: string | null;
 };
 
 export function publicState(p: PurchaseRow, now = new Date()): PublicState {
@@ -690,7 +714,7 @@ export function publicState(p: PurchaseRow, now = new Date()): PublicState {
       if (p.expires_at < now) return p.payment_status === "rejected" ? "rejected" : "expired";
       // Última tentativa não concluída (recusada, cancelada ou Pix expirado): pode tentar de novo.
       if (p.payment_status === "rejected" || p.payment_status === "cancelled") return "payment_rejected";
-      if (!p.checkout_url) return "preparing";
+      if (!p.checkout_url && !p.pix_qr_code) return "preparing";
       return "awaiting_payment";
     }
   }
@@ -727,6 +751,8 @@ export function toPublic(
     expiresAt: new Date(p.expires_at.getTime() - RESERVATION_GRACE_MINUTES * 60_000).toISOString(),
     confirmedAt: p.confirmed_at?.toISOString() ?? null,
     checkoutUrl: awaiting ? p.checkout_url : null,
+    // Pix recusado, cancelado ou vencido não é reaproveitado: o código some da tela.
+    pixCode: state === "awaiting_payment" ? p.pix_qr_code : null,
   };
 }
 

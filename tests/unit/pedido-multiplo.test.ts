@@ -46,7 +46,7 @@ const trio = {
 
 describe("pedido com vários ingressos", () => {
   it("cria um pedido de 3 ingressos com um único pagamento (2 feminino + 1 masculino)", async () => {
-    const lead = await createPurchase(deps(mp), request(terms, trio));
+    const lead = await createPurchase(deps(mp), request(terms, { ...trio, paymentMethod: "card" }));
     const order = (await getOrder(sql(), lead.id))!;
     expect(order.tickets).toHaveLength(3);
     expect(order.lead.lead_id).toBeNull();
@@ -151,7 +151,7 @@ describe("pedido com vários ingressos", () => {
     expect(new Set(results.map((r) => r.id)).size).toBe(1);
     const [{ n }] = await sql()<{ n: number }[]>`SELECT count(*)::int AS n FROM purchases`;
     expect(n).toBe(3);
-    expect(mp.prefCalls).toHaveLength(1);
+    expect(mp.pixCalls).toHaveLength(1);
     await expectError(
       createPurchase(deps(mp), { ...req, extraTickets: [trio.extraTickets[0]] }),
       "conflict",
@@ -293,7 +293,7 @@ describe("camarote como adicional", () => {
 
   it("adicional soma o valor ao ingresso, vira item do checkout e conta no painel", async () => {
     await withCamarote();
-    const lead = await createPurchase(deps(mp), request(terms, { camarote: true }));
+    const lead = await createPurchase(deps(mp), request(terms, { camarote: true, paymentMethod: "card" }));
     expect(lead.camarote).toBe(true);
     expect(lead.category_id).toBe("feminino");
     expect(lead.category_label).toBe("Feminino + Camarote");
@@ -317,6 +317,7 @@ describe("camarote como adicional", () => {
       deps(mp),
       request(terms, {
         camarote: true,
+        paymentMethod: "card",
         extraTickets: [
           { fullName: "Ana Clara Lima", categoryId: "masculino" },
           { fullName: "João Pedro Alves", categoryId: "camarote" },

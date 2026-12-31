@@ -44,6 +44,19 @@ export async function mockPayment(id: string, body: Record<string, unknown>) {
   return res.json();
 }
 
+/** O último Pix criado no simulador (o que a página do pedido está mostrando). */
+export async function lastPix() {
+  const { payments } = await mockState();
+  return payments.filter((p: { payment_method_id: string }) => p.payment_method_id === "pix").at(-1);
+}
+
+/** Na etapa 2, informa o e-mail e gera o Pix. */
+export async function generatePix(page: Page) {
+  await page.getByLabel("E-mail para o Pix").fill("comprador@example.com");
+  await page.getByRole("button", { name: /Gerar Pix/ }).click();
+  await expect(page.getByRole("heading", { name: /Aguardando pagamento/ })).toBeVisible();
+}
+
 export async function mockState() {
   return (await fetch(`${MOCK_URL}/__mock/state`)).json();
 }
@@ -95,6 +108,7 @@ export async function createPurchaseViaApi(
       termsVersionId: settings.t,
       paymentMethod: opts.method ?? "pix",
       buyerPhone: "42999998888",
+      payerEmail: "comprador@example.com",
       ...opts.extra,
     },
   });

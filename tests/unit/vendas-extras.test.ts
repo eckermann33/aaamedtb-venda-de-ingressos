@@ -73,7 +73,7 @@ describe("lotes na compra", () => {
     expect(fem.priceCents).toBe(1500);
     expect(fem.lot?.next?.priceCents).toBe(2500);
 
-    const first = await createPurchase(deps(mp), request(terms));
+    const first = await createPurchase(deps(mp), request(terms, { paymentMethod: "card" }));
     expect(first.ticket_price_cents).toBe(1500);
     expect(first.amount_cents).toBe(1800);
     expect(mp.prefCalls[0].items[0].title).toContain("1º lote");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createPurchaseViaApi, db, fillStep1, loginAdmin, payViaMock, readyEvent } from "./helpers";
+import { createPurchaseViaApi, db, fillStep1, generatePix, loginAdmin, payViaMock, readyEvent } from "./helpers";
 
 test.beforeEach(async () => {
   await readyEvent();
@@ -99,8 +99,7 @@ test("festa que já passou: não vende e pede o WhatsApp para a próxima", async
 
 test("gráficos: mostram as vendas pagas e a origem", async ({ page }) => {
   await fillStep1(page, "Comprador Grafico Lima", "Feminino");
-  await page.getByRole("button", { name: /com Pix/ }).click();
-  await expect(page.getByText("SIMULADOR LOCAL")).toBeVisible();
+  await generatePix(page);
   const [p] = await db`SELECT id, amount_cents FROM purchases WHERE lead_id IS NULL`;
   await payViaMock({ id: p.id, amountCents: p.amount_cents }, "approved");
   await loginAdmin(page);

@@ -116,6 +116,7 @@ describe("nova festa (edições)", () => {
       deps(mp),
       request(terms, {
         fullName: "Pessoa Nova Um",
+        paymentMethod: "card",
         extraTickets: [{ fullName: "Pessoa Nova Dois", categoryId: "masculino" }],
       }),
     );

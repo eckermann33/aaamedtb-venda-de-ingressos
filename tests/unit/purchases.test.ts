@@ -31,12 +31,11 @@ async function expectError(promise: Promise<unknown>, code: string) {
 
 describe("preços e categorias", () => {
   it("1. ingresso feminino: R$ 20,00 + taxa de R$ 3,00", async () => {
-    const p = await createPurchase(deps(mp), request(terms, { categoryId: "feminino" }));
+    const p = await createPurchase(deps(mp), request(terms, { categoryId: "feminino", paymentMethod: "card" }));
     expect(p.ticket_price_cents).toBe(2000);
     expect(p.fee_cents).toBe(300);
     expect(p.amount_cents).toBe(2300);
     expect(mp.prefCalls[0]).toMatchObject({
-      method: "pix",
       items: [
         { id: "feminino", quantity: 1, unitPriceCents: 2000 },
         { id: "taxa-servico", quantity: 1, unitPriceCents: 300 },
@@ -49,7 +48,6 @@ describe("preços e categorias", () => {
     const p = await createPurchase(deps(mp), request(terms, { categoryId: "masculino", paymentMethod: "card" }));
     expect(p.amount_cents).toBe(3300);
     expect(mp.prefCalls[0]).toMatchObject({
-      method: "card",
       items: [
         { id: "masculino", quantity: 1, unitPriceCents: 3000 },
         { id: "taxa-servico", quantity: 1, unitPriceCents: 300 },
@@ -68,7 +66,7 @@ describe("preços e categorias", () => {
 
   it("13. ignora qualquer preço enviado pelo navegador", async () => {
     const tampered = purchaseRequestSchema.parse({
-      ...request(terms),
+      ...request(terms, { paymentMethod: "card" }),
       amountCents: 1,
       priceCents: 1,
       price: 0.01,
@@ -129,14 +127,34 @@ describe("validação do formulário (backend)", () => {
     expect(purchaseRequestSchema.safeParse({ ...request(terms), termsAccepted: false }).success).toBe(false);
   });
 
-  it("Pix e cartão levam ao Checkout Pro; nenhum e-mail é pedido nem guardado", async () => {
-    const pix = await createPurchase(deps(mp), { ...request(terms), payerEmail: "maria@example.com" } as never);
-    const card = await createPurchase(deps(mp), request(terms, { paymentMethod: "card" }));
-    expect(mp.prefCalls.map((c) => c.method)).toEqual(["pix", "card"]);
-    expect(pix.checkout_url).toContain("https://mp.example/checkout/");
+  it("Pix aparece na página (com validade) e o cartão vai pro Checkout Pro", async () => {
+    const pix = await createPurchase(deps(mp), request(terms, { payerEmail: "maria@example.com" }));
+    const card = await createPurchase(
+      deps(mp),
+      request(terms, { paymentMethod: "card", fullName: "Joana Prado Lima", payerEmail: undefined }),
+    );
+    expect(mp.pixCalls).toHaveLength(1);
+    expect(mp.pixCalls[0]).toMatchObject({ amountCents: 2300, payerEmail: "maria@example.com" });
+    // O código vence um pouco depois dos 30 min mostrados e antes de a reserva (35 min) cair.
+    const minutes = (mp.pixCalls[0].expiresAt.getTime() - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(30);
+    expect(minutes).toBeLessThan(35);
+    expect(pix.pix_qr_code).toContain("pix-copia-e-cola");
+    expect(pix.checkout_url).toBeNull();
+    expect(toPublic(pix)).toMatchObject({ state: "awaiting_payment", pixCode: pix.pix_qr_code });
+    expect(mp.prefCalls).toHaveLength(1);
     expect(card.checkout_url).toContain("https://mp.example/checkout/");
+    // O e-mail vai só para o Mercado Pago: não fica no banco.
     const rows = await sql()`SELECT row_to_json(purchases)::text AS j FROM purchases`;
     expect(rows.map((r) => r.j).join()).not.toContain("maria@example.com");
+  });
+
+  it("Pix sem e-mail é recusado; Pix cancelado some da tela", async () => {
+    await expectError(createPurchase(deps(mp), request(terms, { payerEmail: undefined })), "email_required");
+    const p = await createPurchase(deps(mp), request(terms));
+    const [payment] = await mp.searchPaymentsByReference(p.id);
+    await applyPayment(sql(), mp.set(payment.id, "cancelled"));
+    expect(toPublic((await getPurchase(sql(), p.id))!)).toMatchObject({ state: "payment_rejected", pixCode: null });
   });
 
   it("registra versão e data/hora do aceite dos termos", async () => {
@@ -188,7 +206,7 @@ describe("controle de vendas", () => {
     expect(ids.size).toBe(1);
     const [{ n }] = await sql()<{ n: number }[]>`SELECT count(*)::int AS n FROM purchases`;
     expect(n).toBe(1);
-    expect(mp.prefCalls).toHaveLength(1);
+    expect(mp.pixCalls).toHaveLength(1);
   });
 
   it("falha no Mercado Pago: compra marcada como falha, sem reserva presa", async () => {

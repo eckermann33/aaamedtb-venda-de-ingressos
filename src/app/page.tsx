@@ -4,6 +4,7 @@ import { Countdown } from "@/components/Countdown";
 import { Crown, IconBan, IconCalendar, IconCheck, IconClock, IconId, IconInfo, IconPin } from "@/components/icons";
 import { PendingText, Satin, SiteFooter, SiteHeader } from "@/components/site";
 import { ContactSignup } from "@/components/ContactSignup";
+import { MyOrders } from "@/components/MyOrders";
 import { Track } from "@/components/Track";
 import { eventDateParts, formatDateTime } from "@/lib/dates";
 import { heroTitle, posterOf } from "@/lib/event-display";
@@ -140,6 +141,8 @@ export default async function EventPage() {
                   </a>
                 )}
               </div>
+
+              <MyOrders />
 
               {upcoming && startsAt && <Countdown target={startsAt} />}
 

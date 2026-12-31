@@ -6,6 +6,7 @@ import {
   IconAlert,
   IconBan,
   IconCheck,
+  IconCopy,
   IconExternal,
   IconHourglass,
   IconInfo,
@@ -13,6 +14,7 @@ import {
   IconRefresh,
   IconX,
 } from "@/components/icons";
+import { PixQr } from "@/components/PixQr";
 import { TicketQr } from "@/components/TicketQr";
 import type { ContactLink } from "@/lib/contact";
 import type { EntryMode } from "@/lib/entry-code";
@@ -42,6 +44,7 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
   const inList = qr ? "seu ingresso não foi gerado" : "seu nome não entrou na lista";
   const [p, setP] = useState(initial);
   const [checking, setChecking] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const failures = useRef(0);
   const waiting = WAITING.has(p.state);
   const countdown = useCountdown(waiting ? p.expiresAt : null);
@@ -73,6 +76,15 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [waiting, refresh]);
+
+  async function copyPix(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied("Código copiado! Agora cole no app do seu banco.");
+    } catch {
+      setCopied("Não deu para copiar: segure no código acima e copie.");
+    }
+  }
 
   async function checkNow() {
     setChecking(true);
@@ -194,7 +206,12 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
       );
       break;
     case "awaiting_payment":
-    case "payment_rejected":
+    case "payment_rejected": {
+      const pix = p.paymentMethod === "pix";
+      const pixDead = pix && p.state === "payment_rejected";
+      const after = qr
+        ? "Assim que for aprovado, seu ingresso com QR Code aparece aqui. Se fechar esta página, volte por \"Meu pedido\" na página inicial."
+        : "Assim que for aprovado, seu nome entra na lista automaticamente (pode até fechar esta página).";
       body = (
         <>
           {p.state === "payment_rejected" && (
@@ -202,40 +219,68 @@ export default function OrderStatus({ initial, contacts, eventName, entryMode }:
               <IconAlert size={20} />
               <span>
                 <strong>O último pagamento não foi concluído</strong> (recusado, cancelado ou expirado). Nenhum valor
-                foi cobrado. Você pode tentar de novo enquanto a reserva estiver válida.
+                foi cobrado.{" "}
+                {pixDead
+                  ? "Esse Pix não vale mais: refaça o pedido."
+                  : "Você pode tentar de novo enquanto a reserva estiver válida."}
               </span>
             </div>
           )}
           <h1 className="status-title">
-            <span className="live-dot" aria-hidden />
-            Aguardando pagamento
+            {!pixDead && <span className="live-dot" aria-hidden />}
+            {pixDead ? "Pix não concluído" : "Aguardando pagamento"}
           </h1>
-          <p className="status-text">
-            {p.paymentMethod === "pix"
-              ? "Abra o Mercado Pago para ver o QR Code e o Pix copia e cola. "
-              : "Conclua o pagamento com cartão no ambiente seguro do Mercado Pago. "}
-            {qr
-              ? "Assim que for aprovado, seu ingresso com QR Code aparece aqui. Se fechar esta página, volte pelo mesmo link."
-              : "Assim que for aprovado, seu nome entra na lista automaticamente — pode até fechar esta página."}
-          </p>
+          {p.pixCode ? (
+            <div className="pix-box">
+              <p className="status-text">
+                No app do seu banco, escolha <strong>Pix copia e cola</strong> ou leia o QR Code.
+              </p>
+              <button type="button" className="btn btn-lg btn-block" onClick={() => copyPix(p.pixCode!)}>
+                <IconCopy size={20} /> Copiar código Pix
+              </button>
+              {copied && (
+                <p className="hint" role="status">
+                  {copied}
+                </p>
+              )}
+              <PixQr code={p.pixCode} />
+              <div className="pix-code" aria-label="Código Pix copia e cola">
+                {p.pixCode}
+              </div>
+              <p className="hint">
+                Valor: <strong>{formatBRL(p.amountCents)}</strong>. {after}
+              </p>
+            </div>
+          ) : (
+            !pix && (
+              <p className="status-text">Conclua o pagamento com cartão no ambiente seguro do Mercado Pago. {after}</p>
+            )
+          )}
+          {pixDead && (
+            <Link className="btn btn-lg" href={redo}>
+              Refazer o pedido (já vem preenchido)
+            </Link>
+          )}
           {p.checkoutUrl && (
             <a className="btn btn-lg btn-block" href={p.checkoutUrl}>
-              <IconExternal size={20} />{" "}
-              {p.paymentMethod === "pix" ? "Ir para o Pix no Mercado Pago" : "Ir para o Mercado Pago"}
+              <IconExternal size={20} /> Ir para o Mercado Pago
             </a>
           )}
-          {countdown && countdown.ms > 0 && (
+          {!pixDead && countdown && countdown.ms > 0 && (
             <p className="countdown" style={{ marginTop: 14 }}>
               Reserva válida por <strong>{countdown.label}</strong>
             </p>
           )}
           {summary}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={checkNow} disabled={checking}>
-            <IconRefresh size={16} /> {checking ? "Verificando…" : "Já paguei — verificar agora"}
-          </button>
+          {!pixDead && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={checkNow} disabled={checking}>
+              <IconRefresh size={16} /> {checking ? "Verificando…" : "Já paguei: verificar agora"}
+            </button>
+          )}
         </>
       );
       break;
+    }
     case "rejected":
       body = (
         <>

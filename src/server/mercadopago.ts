@@ -2,7 +2,8 @@
  * Cliente da API REST oficial do Mercado Pago (https://api.mercadopago.com).
  *
  * Endpoints utilizados:
- *  - POST /checkout/preferences     → cria o checkout (Checkout Pro) para Pix ou cartão
+ *  - POST /v1/payments              → cria o Pix (QR Code mostrado no nosso site)
+ *  - POST /checkout/preferences     → cria o checkout de cartão (Checkout Pro)
  *  - GET  /v1/payments/{id}         → consulta o estado real de um pagamento
  *  - GET  /v1/payments/search       → busca pagamentos pela external_reference
  *  - POST /v1/payments/{id}/refunds → estorna um pagamento
@@ -48,9 +49,16 @@ export class MercadoPagoError extends Error {
   }
 }
 
+export type PixInput = {
+  /** Referência externa: id da linha principal do pedido. */
+  purchaseId: string;
+  amountCents: number;
+  description: string;
+  payerEmail: string;
+  expiresAt: Date;
+};
+
 export type PreferenceInput = {
-  /** Forma de pagamento oferecida no checkout: só Pix ou só cartão de crédito. */
-  method: "pix" | "card";
   /** Referência externa: id da linha principal do pedido (o pagamento cobre todos os ingressos). */
   purchaseId: string;
   items: { id: string; title: string; quantity: number; unitPriceCents: number }[];
@@ -60,6 +68,7 @@ export type PreferenceInput = {
 };
 
 export interface MercadoPagoClient {
+  createPixPayment(input: PixInput): Promise<MpPayment>;
   createCheckoutPreference(input: PreferenceInput): Promise<MpPreference>;
   getPayment(id: string): Promise<MpPayment>;
   searchPaymentsByReference(externalReference: string): Promise<MpPayment[]>;
@@ -118,6 +127,24 @@ export function createMercadoPagoClient(
   }
 
   return {
+    createPixPayment(input) {
+      return call<MpPayment>(
+        "POST",
+        "/v1/payments",
+        {
+          transaction_amount: centsToAmount(input.amountCents),
+          description: input.description,
+          payment_method_id: "pix",
+          external_reference: input.purchaseId,
+          // Depois desta hora o código não aceita mais pagamento (a reserva da vaga dura um pouco mais).
+          date_of_expiration: toMpDate(input.expiresAt),
+          payer: { email: input.payerEmail },
+        },
+        // A mesma chave para o mesmo pedido impede dois Pix para a mesma compra.
+        `pix-${input.purchaseId}`,
+      );
+    },
+
     createCheckoutPreference(input) {
       const now = new Date();
       return call<MpPreference>(
@@ -135,19 +162,21 @@ export function createMercadoPagoClient(
           external_reference: input.purchaseId,
           back_urls: { success: input.backUrl, failure: input.backUrl, pending: input.backUrl },
           auto_return: "approved",
-          // Cartão: aprovado ou recusado na hora, sem ficar preso em análise.
-          // (Não usamos no Pix, que é pendente por natureza até o comprador pagar.)
-          ...(input.method === "card" ? { binary_mode: true } : {}),
+          // Aprovado ou recusado na hora, sem ficar preso em análise.
+          binary_mode: true,
           expires: true,
           expiration_date_from: toMpDate(now),
           expiration_date_to: toMpDate(input.expiresAt),
           statement_descriptor: input.statementDescriptor.slice(0, 13),
           payment_methods: {
-            // Cada forma de pagamento tem o seu botão no nosso site: aqui oferecemos só a escolhida.
-            excluded_payment_types:
-              input.method === "pix"
-                ? [{ id: "credit_card" }, { id: "debit_card" }, { id: "ticket" }, { id: "atm" }, { id: "digital_currency" }]
-                : [{ id: "ticket" }, { id: "atm" }, { id: "debit_card" }, { id: "bank_transfer" }, { id: "digital_currency" }],
+            // Este checkout é só de cartão de crédito (o Pix é gerado no nosso site).
+            excluded_payment_types: [
+              { id: "ticket" },
+              { id: "atm" },
+              { id: "debit_card" },
+              { id: "bank_transfer" },
+              { id: "digital_currency" },
+            ],
             // Parcela única: o comprador paga exatamente o valor anunciado.
             installments: 1,
             default_installments: 1,
@@ -193,6 +222,7 @@ export function getMercadoPago(): MercadoPagoClient {
       throw new MercadoPagoError("MP_ACCESS_TOKEN não configurado", 0);
     };
     return {
+      createPixPayment: fail,
       createCheckoutPreference: fail,
       getPayment: fail,
       searchPaymentsByReference: fail,

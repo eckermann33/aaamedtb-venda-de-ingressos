@@ -86,19 +86,14 @@ function setStatus(p, status, detail) {
 
 function checkoutPage(pref) {
   const total = pref.items.reduce((s, i) => s + i.unit_price * i.quantity, 0);
-  const excluded = (pref.payment_methods?.excluded_payment_types ?? []).map((t) => t.id);
-  const pixOnly = excluded.includes("credit_card");
-  const buttons = pixOnly
-    ? `<form method="post" action="/checkout/${pref.id}/pay"><input type="hidden" name="result" value="pix_pending"><button class="no" id="pix-gerar">Gerar Pix (pagar depois)</button></form>
-<form method="post" action="/checkout/${pref.id}/pay"><input type="hidden" name="result" value="approved_pix"><button class="ok" id="pix-pagar">Pagar o Pix agora</button></form>`
-    : `<form method="post" action="/checkout/${pref.id}/pay"><input type="hidden" name="result" value="approved"><button class="ok" id="aprovar">Aprovar pagamento (APRO)</button></form>
+  const buttons = `<form method="post" action="/checkout/${pref.id}/pay"><input type="hidden" name="result" value="approved"><button class="ok" id="aprovar">Aprovar pagamento (APRO)</button></form>
 <form method="post" action="/checkout/${pref.id}/pay"><input type="hidden" name="result" value="rejected"><button class="no" id="recusar">Recusar pagamento (OTHE)</button></form>`;
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mercado Pago (SIMULADOR)</title>
 <style>body{font-family:system-ui;background:#ededed;margin:0;padding:24px}main{max-width:420px;margin:auto;background:#fff;border-radius:12px;padding:24px}
 .tag{background:#ffe600;padding:4px 8px;border-radius:6px;font-size:12px;font-weight:700}button{width:100%;padding:14px;margin-top:10px;border:0;border-radius:8px;font-size:16px;cursor:pointer}
 .ok{background:#009ee3;color:#fff}.no{background:#eee}li{margin:4px 0}</style>
-<main><span class="tag">SIMULADOR LOCAL — NÃO É O MERCADO PAGO</span><h1>${pixOnly ? "Pagar com Pix" : "Pagar com cartão"}</h1>
+<main><span class="tag">SIMULADOR LOCAL — NÃO É O MERCADO PAGO</span><h1>Pagar com cartão</h1>
 <ul>${pref.items.map((i) => `<li>${i.title}: R$ ${i.unit_price.toFixed(2)}</li>`).join("")}</ul>
 <p><strong>Total: R$ ${total.toFixed(2)}</strong> · parcelas: ${pref.payment_methods?.installments ?? "?"}</p>
 ${buttons}
@@ -123,6 +118,23 @@ const server = http.createServer(async (req, res) => {
       preferences.set(id, pref);
       if (key) idempotency.set(key, pref);
       return send(res, 201, pref);
+    }
+
+    if (req.method === "POST" && p === "/v1/payments") {
+      const body = await readBody(req);
+      const key = req.headers["x-idempotency-key"];
+      requests.push({ method: "POST", path: p, body, idempotencyKey: key });
+      if (key && idempotency.has(key)) return send(res, 201, idempotency.get(key));
+      const pay = newPayment({
+        transaction_amount: body.transaction_amount,
+        external_reference: body.external_reference,
+        payment_method_id: "pix",
+        payment_type_id: "bank_transfer",
+        date_of_expiration: body.date_of_expiration,
+        point_of_interaction: { transaction_data: { qr_code: `00020126-SIMULADOR-${body.external_reference}` } },
+      });
+      if (key) idempotency.set(key, pay);
+      return send(res, 201, pay);
     }
 
     if (req.method === "GET" && p === "/v1/payments/search") {
@@ -157,17 +169,15 @@ const server = http.createServer(async (req, res) => {
       const pref = preferences.get(m[1]);
       const { result } = await readBody(req);
       const total = pref.items.reduce((s, i) => s + i.unit_price * i.quantity, 0);
-      const pix = result === "pix_pending" || result === "approved_pix";
       const pay = newPayment({
         transaction_amount: Math.round(total * 100) / 100,
         external_reference: pref.external_reference,
-        payment_method_id: pix ? "pix" : "master",
-        payment_type_id: pix ? "bank_transfer" : "credit_card",
-        date_of_expiration: pref.expiration_date_to,
+        payment_method_id: "master",
+        payment_type_id: "credit_card",
       });
-      if (result !== "pix_pending") setStatus(pay, result.startsWith("approved") ? "approved" : "rejected");
+      setStatus(pay, result === "approved" ? "approved" : "rejected");
       await notify(pay.id);
-      const back = pay.status === "approved" ? pref.back_urls.success : pay.status === "pending" ? pref.back_urls.pending : pref.back_urls.failure;
+      const back = pay.status === "approved" ? pref.back_urls.success : pref.back_urls.failure;
       res.writeHead(302, { Location: `${back}?payment_id=${pay.id}&status=${pay.status}&external_reference=${pref.external_reference}` });
       return res.end();
     }

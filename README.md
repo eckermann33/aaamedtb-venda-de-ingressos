@@ -3,7 +3,7 @@
 Plataforma de venda de ingressos da **Associação Atlética Acadêmica de Medicina de Telêmaco Borba — Invictus (A.A.A.MED.TB)**.
 
 - Página do evento com a identidade do cartaz (preto + verde neon + Puma).
-- Compra em 2 etapas: dados → pagamento (**Pix** ou **cartão de crédito**, ambos pelo **Checkout Pro** do Mercado Pago, que abre o checkout oficial deles e devolve o comprador ao site).
+- Compra em 2 etapas: dados → pagamento. O **Pix** aparece na própria página do pedido (QR Code e copia e cola, pede e-mail, vale 31 minutos); o **cartão de crédito** abre o **Checkout Pro** do Mercado Pago e devolve o comprador ao site.
 - Preço + **taxa de serviço de R$ 3,00** (configurável), sempre exibidos separadamente antes de pagar.
 - Confirmação **só pelo servidor** (webhook assinado + consulta à API do Mercado Pago). Voltar para a "página de sucesso" não confirma nada.
 - Banco PostgreSQL com travas contra confirmação dupla, ingresso duplicado e venda acima da lotação.
@@ -58,7 +58,7 @@ Os valores iniciais ficam em [`src/config/event.ts`](src/config/event.ts) e são
 
 - **Next.js 16** (React 19, TypeScript) — site + API no mesmo projeto.
 - **PostgreSQL** — banco de dados (biblioteca `postgres`, consultas parametrizadas).
-- **Mercado Pago** — API REST oficial: `/checkout/preferences` (Checkout Pro, Pix e cartão), `/v1/payments/{id}`, `/v1/payments/search`, `/v1/payments/{id}/refunds`.
+- **Mercado Pago** — API REST oficial: `POST /v1/payments` (Pix), `/checkout/preferences` (Checkout Pro, cartão), `/v1/payments/{id}`, `/v1/payments/search`, `/v1/payments/{id}/refunds`.
 - **Zod** — validação dos dados no servidor.
 - **Vitest** + **Playwright** — testes.
 
@@ -149,12 +149,12 @@ npm run dev
 
 ## 4. Configurar o Mercado Pago
 
-**Modalidade usada: Checkout Pro** (API de **Preferências**, `POST /checkout/preferences`), para Pix e cartão:
+**Modalidades usadas:**
 
-- O comprador escolhe **Pix** ou **Cartão** no nosso site e é levado ao ambiente do Mercado Pago (o site avisa isso). Lá ele vê o QR Code/copia e cola do Pix ou digita o cartão, e volta para o nosso site.
-- **Nenhum dado de cartão, e-mail ou CPF passa pelo nosso servidor.** Cada preferência oferece só a forma escolhida (Pix **ou** cartão de crédito, em parcela única), para o comprador pagar exatamente o total exibido.
-- Quando o Mercado Pago perguntar qual solução integrar, escolha **Checkout Pro**.
-- A documentação do Mercado Pago também tem a **API de Orders** (`/v1/orders`), recomendada para integrações novas. Mantivemos a API de Preferências porque ela continua suportada e seus campos foram conferidos no SDK oficial; a migração para Orders pode ser feita depois do evento.
+- **Pix:** API de pagamentos (`POST /v1/payments`), com validade (`date_of_expiration`). O QR Code aparece no nosso site. O Mercado Pago exige o e-mail do comprador: ele é enviado só para eles e não é guardado aqui.
+- **Cartão:** **Checkout Pro** (API de **Preferências**, `POST /checkout/preferences`), crédito em parcela única. Os dados do cartão nunca passam pelo nosso servidor.
+- Quando o Mercado Pago perguntar qual solução integrar, escolha **Checkout Pro** e confira, com as credenciais de teste, se o Pix também é gerado.
+- A documentação do Mercado Pago também tem a **API de Orders** (`/v1/orders`), recomendada para integrações novas. Mantivemos as APIs de pagamentos e preferências; a migração pode ser feita depois.
 
 ### 4.1. Criar a aplicação
 
@@ -391,7 +391,7 @@ A **taxa de serviço (R$ 5,00 por ingresso a partir da Chopada Final; R$ 3,00 na
 - Limite de requisições na compra, no status e no login (armazenado no banco, com IP em hash).
 - Auditoria de login, alterações de configuração, abertura/fechamento de vendas, exportações, estornos e anonimizações.
 - Erros técnicos ficam só nos logs do servidor (sem tokens, e-mails, códigos Pix ou dados de cartão).
-- **Coleta mínima**: nome completo, celular/WhatsApp (avisos sobre o evento), categoria, aceite (versão + data/hora) e dados do pagamento. Sem CPF, endereço ou data de nascimento. O e-mail/CPF digitados no Mercado Pago ficam com ele.
+- **Coleta mínima**: nome completo, celular/WhatsApp (avisos sobre o evento), categoria, aceite (versão + data/hora) e dados do pagamento. Sem CPF, endereço ou data de nascimento. O e-mail do Pix é enviado ao Mercado Pago e não é guardado; o que for digitado lá (CPF, cartão) fica com ele.
 - Nomes nunca aparecem em páginas públicas; a URL do pedido usa um identificador aleatório.
 - **Retenção**: política padrão de anonimizar nomes em até 90 dias após o evento (configurável). Botão em `/admin/configuracoes` para anonimizar tudo e, em cada compra, para atender pedidos de exclusão do titular. Valores e IDs de pagamento ficam para prestação de contas.
 - Política de privacidade em `/privacidade` — **revise com a diretoria** (é um modelo).
@@ -419,9 +419,11 @@ Comprador            Nosso servidor                         Mercado Pago
    │  dados + categoria  │                                       │
    ├────────────────────►│ valida, calcula preço+taxa no banco    │
    │                     │ trava lotação e cria compra PENDENTE   │
-   │                     ├── cria preferência Checkout Pro ───────►│
-   │◄── redireciona ─────┤    (idempotente, Pix OU cartão)        │
-   │  paga no Mercado Pago (QR Code do Pix ou cartão) ──────────►│
+   │                     ├── Pix: cria o pagamento ──────────────►│
+   │◄─ QR Code na página do pedido ──┤    (vence em 31 min)        │
+   │                     ├── Cartão: cria a preferência ─────────►│
+   │◄── redireciona (só cartão) ─────┤                            │
+   │  paga (app do banco ou Mercado Pago) ──────────────────────►│
    │                     │◄──────── webhook assinado ────────────┤
    │                     ├── consulta o pagamento na API ────────►│
    │                     │ confere valor/moeda/referência         │

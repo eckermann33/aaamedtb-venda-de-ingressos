@@ -10,7 +10,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/purchases/[i
   if (!isUuid(id)) return errorResponse("Pedido não encontrado.", 404, "not_found");
 
   const sql = getSql();
-  if (!(await checkRateLimit(sql, rateKey("status", clientIp(request)), 120, 60))) {
+  // Cada página aguardando pagamento consulta a cada 4 s (15 por minuto): 600 cobre ~40 pessoas no mesmo Wi-Fi.
+  if (!(await checkRateLimit(sql, rateKey("status", clientIp(request)), 600, 60))) {
     return errorResponse("Muitas consultas. Aguarde um pouco.", 429, "rate_limited");
   }
 

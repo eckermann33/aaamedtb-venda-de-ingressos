@@ -9,6 +9,7 @@ import { eventDateParts } from "@/lib/dates";
 import { heroTitle } from "@/lib/event-display";
 import { ContactSignup } from "@/components/ContactSignup";
 import { Track } from "@/components/Track";
+import { MyOrders } from "@/components/MyOrders";
 import { isUuid } from "@/server/purchases";
 import { reorderData } from "@/server/recovery";
 import CheckoutForm from "./CheckoutForm";
@@ -55,6 +56,7 @@ export default async function BuyPage(props: PageProps<"/comprar">) {
                 )}
               </p>
             )}
+            <MyOrders />
           </div>
           {s.canBuy && <Track event="checkout_view" />}
           {s.canBuy ? (
@@ -73,6 +75,7 @@ export default async function BuyPage(props: PageProps<"/comprar">) {
               eventName={s.event.name}
               maxTickets={MAX_TICKETS_PER_ORDER}
               entryMode={s.entryMode}
+              camaroteAtDoor={s.event.camarote.trim().length > 0}
             />
           ) : (
             <>

@@ -1,3 +1,4 @@
+import { phoneDigits } from "@/lib/contact";
 import { purchaseRequestSchema } from "@/lib/validation";
 import { getSql } from "@/server/db";
 import { purchaseDeps } from "@/server/deps";
@@ -10,9 +11,10 @@ export async function POST(request: Request) {
   if (!isSameOrigin(request)) return errorResponse("Origem não permitida.", 403, "forbidden");
 
   const sql = getSql();
-  if (!(await checkRateLimit(sql, rateKey("purchase", clientIp(request)), 10, 600))) {
-    return errorResponse("Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.", 429, "rate_limited");
-  }
+  const tooMany = () =>
+    errorResponse("Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.", 429, "rate_limited");
+  // Por rede: folgado, porque muita gente compra pelo mesmo Wi-Fi (faculdade) ou pela mesma operadora.
+  if (!(await checkRateLimit(sql, rateKey("purchase", clientIp(request)), 30, 600))) return tooMany();
 
   let body: unknown;
   try {
@@ -27,9 +29,14 @@ export async function POST(request: Request) {
     if (fields.includes("adultConfirmed")) message = "É preciso confirmar que você tem 18 anos ou mais.";
     else if (fields.includes("termsAccepted")) message = "É preciso aceitar as regras de entrada e os termos.";
     else if (fields.includes("extraTickets")) message = "Confira os ingressos do pedido (máximo de 10)."
+    else if (fields.includes("payerEmail")) message = "Informe um e-mail válido para gerar o Pix.";
     else if (fields.includes("buyerPhone")) message = "Informe um celular/WhatsApp com DDD.";
     return errorResponse(message, 400, "validation");
   }
+
+  // Por celular: segura quem tenta reservar várias vezes seguidas.
+  const phone = phoneDigits(parsed.data.buyerPhone);
+  if (phone && !(await checkRateLimit(sql, rateKey("purchase-phone", phone), 6, 600))) return tooMany();
 
   try {
     const purchase = await createPurchase(purchaseDeps(), parsed.data);

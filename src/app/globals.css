@@ -1913,3 +1913,71 @@ table.data tr:hover td {
   grid-row: 2;
   margin: 0;
 }
+
+/* Pix na página do pedido --------------------------------------------------- */
+.pix-box {
+  display: grid;
+  gap: 14px;
+  margin: 8px 0 16px;
+}
+.pix-box p {
+  margin: 0;
+}
+.pix-qr {
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+}
+.pix-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pix-code {
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.74rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Cards de ingresso: botão sempre na largura toda, igual em todas as categorias. */
+.ticket-stub .btn {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+/* "Meu pedido": atalho para voltar ao ingresso neste aparelho. */
+.my-orders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  font-size: 0.92rem;
+}
+
+/* Painel no celular: todas as abas à vista, sem rolagem escondida. */
+@media (max-width: 759px) {
+  .admin-top {
+    position: static;
+  }
+  .admin-top .container {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .admin-top .admin-nav {
+    order: 3;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .admin-top .brand {
+    margin-right: auto;
+  }
+}
