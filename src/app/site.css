@@ -1,0 +1,1594 @@
+/* =============================================================================
+   VISUAL DAS PÁGINAS PÚBLICAS — Atlética Invictus
+   (página do evento, compra e confirmação do pedido)
+
+   Como este arquivo se organiza:
+     1. Tokens ........ os "valores oficiais" do design (espaços, raios, tempos)
+     2. Base .......... cabeçalho, rodapé, botões e cartões das páginas públicas
+     3. Evento ........ topo com banner, faixa animada, ingressos, regras
+     4. Compra ........ etapas, formulário, escolha de categoria
+     5. Confirmação ... cartão de status do pedido
+
+   IMPORTANTE: o painel /admin e a portaria usam o globals.css. Tudo aqui vale
+   só para as páginas públicas: ou a classe só existe nelas (.hero, .ticket…),
+   ou a regra começa com ".site-header ~ main" (= "o conteúdo de uma página que
+   tem o cabeçalho público"). Assim o painel não muda.
+   ========================================================================== */
+
+/* -----------------------------------------------------------------------------
+   1. TOKENS
+   -------------------------------------------------------------------------- */
+:root {
+  /* Superfícies e linhas (o preto, o verde neon e o creme vêm do globals.css) */
+  --panel: #0d120d;
+  --hairline: rgba(255, 255, 255, 0.09);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --neon-ink: #061005; /* texto em cima do verde */
+  --neon-shadow: #2f7d0d; /* "degrau" embaixo do botão verde */
+
+  /* Espaçamento: escala de 4px */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* Cantos */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-pill: 999px;
+
+  /* Movimento: rápido para toques, médio para estados, lento para entradas */
+  --t-fast: 140ms;
+  --t-base: 220ms;
+  --t-slow: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+body {
+  /* Cor de destaque da festa (roxo na Chopada). Sem cor no painel, cai no verde da Invictus. */
+  --hl: var(--accent, var(--neon));
+  --hl-rgb: var(--accent-rgb, 141, 224, 59);
+}
+
+/* -----------------------------------------------------------------------------
+   2. BASE DAS PÁGINAS PÚBLICAS
+   -------------------------------------------------------------------------- */
+.site-header {
+  background: rgba(5, 8, 5, 0.78);
+  border-bottom-color: var(--hairline);
+}
+
+.site-nav a.nav-link {
+  position: relative;
+  padding: 10px 2px;
+  transition: color var(--t-base) var(--ease-out);
+}
+
+.site-nav a.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--neon);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--t-base) var(--ease-out);
+}
+
+.site-nav a.nav-link:hover::after,
+.site-nav a.nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.site-footer {
+  border-top-color: var(--hairline);
+}
+
+/* Botão principal com "degrau": parece um botão físico que afunda ao tocar. */
+:is(.site-header, .site-header ~ main, .mobile-buy) .btn {
+  box-shadow:
+    0 4px 0 var(--neon-shadow),
+    0 14px 30px rgba(141, 224, 59, 0.2);
+  transition:
+    transform var(--t-fast) var(--ease-out),
+    box-shadow var(--t-fast) var(--ease-out),
+    background var(--t-base) var(--ease-out),
+    border-color var(--t-base) var(--ease-out);
+}
+
+:is(.site-header, .site-header ~ main, .mobile-buy) .btn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 6px 0 var(--neon-shadow),
+    0 18px 40px rgba(141, 224, 59, 0.32);
+}
+
+:is(.site-header, .site-header ~ main, .mobile-buy) .btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--neon-shadow);
+}
+
+:is(.site-header, .site-header ~ main, .mobile-buy) .btn:is([disabled], [aria-disabled="true"]) {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Botões secundários não têm degrau: só a borda acende. */
+:is(.site-header, .site-header ~ main) .btn:is(.btn-ghost, .btn-danger),
+:is(.site-header, .site-header ~ main) .btn:is(.btn-ghost, .btn-danger):is(:hover, :active) {
+  box-shadow: none;
+  transform: none;
+}
+
+.site-header ~ main .btn-ghost {
+  border-color: var(--hairline-strong);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.site-header ~ main .btn-ghost:hover {
+  border-color: var(--neon);
+  background: rgba(141, 224, 59, 0.08);
+}
+
+.site-header ~ main .card {
+  background: linear-gradient(180deg, rgba(18, 24, 18, 0.94), rgba(9, 13, 9, 0.96));
+  border-color: var(--hairline);
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(var(--hl-rgb), 0.07);
+}
+
+.site-header ~ main .notice {
+  border-color: var(--hairline);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--r-md);
+}
+
+.site-header ~ main .notice-warn {
+  border-color: rgba(255, 201, 74, 0.4);
+  background: rgba(255, 201, 74, 0.08);
+}
+
+.site-header ~ main .notice-danger {
+  border-color: rgba(255, 107, 91, 0.45);
+  background: rgba(255, 107, 91, 0.09);
+}
+
+/* Títulos de seção: etiqueta pequena com um tracinho + título grande */
+.section > .container > .label,
+.mascot-strip .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section > .container > .label::before,
+.mascot-strip .label::before {
+  content: "";
+  width: 22px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+}
+
+.section-title {
+  text-wrap: balance;
+}
+
+/* -----------------------------------------------------------------------------
+   3. PÁGINA DO EVENTO
+   -------------------------------------------------------------------------- */
+
+/* 3.1 Topo ------------------------------------------------------------------ */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding: clamp(20px, 5vw, 56px) 0 clamp(36px, 6vw, 72px);
+}
+
+/* Banner de fundo. As camadas por cima escurecem a imagem para o texto ficar legível. */
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+/* O banner é uma faixa larga (proporção 2,4:1) com o puma na ponta esquerda e a cobra na ponta
+   direita. "contain" mostra a faixa INTEIRA, encostada no alto, para os mascotes nunca serem
+   cortados. A altura da faixa é sempre 41,67% da largura da tela (por isso as medidas em "vw"). */
+.hero-bg img {
+  object-fit: contain;
+  object-position: center top;
+}
+
+/* Camada por cima da imagem: escurece um pouco e desmancha a base da faixa no fundo preto. */
+.hero-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 8, 5, 0.18) 0,
+    rgba(5, 8, 5, 0.3) 24vw,
+    rgba(5, 8, 5, 0.88) 37vw,
+    var(--bg) 41.6vw
+  );
+}
+
+/* Celular: abre um espaço no alto do topo para a faixa aparecer acima do nome da festa. */
+@media (max-width: 899px) {
+  .hero:has(.hero-bg) {
+    padding-top: calc(clamp(20px, 5vw, 56px) + 21vw);
+  }
+}
+
+@media (min-width: 900px) {
+  /* Computador: o texto fica à esquerda, por cima do puma; um véu lateral garante a leitura. */
+  .hero-bg::after {
+    background:
+      linear-gradient(180deg, rgba(5, 8, 5, 0.25) 0, rgba(5, 8, 5, 0.35) 26vw, rgba(5, 8, 5, 0.9) 38vw, var(--bg) 41.6vw),
+      linear-gradient(90deg, rgba(5, 8, 5, 0.35) 0%, rgba(5, 8, 5, 0.5) 22%, rgba(5, 8, 5, 0.15) 60%, transparent 100%);
+  }
+}
+
+/* Telas muito largas: a faixa já é mais alta que o topo, então ela preenche tudo (corta só a base). */
+@media (min-width: 2000px) {
+  .hero-bg img {
+    object-fit: cover;
+  }
+}
+
+.hero-grid {
+  display: grid;
+  gap: 32px;
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 56px;
+  }
+}
+
+.hero-copy {
+  /* Deixa o título medir a largura desta coluna (unidade cqi, logo abaixo). */
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .hero-copy {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+/* Entrada em cascata dos blocos do topo (some com "reduzir movimento" do aparelho). */
+.hero-copy > * {
+  animation: rise var(--t-slow) var(--ease-out) both;
+}
+
+.hero-copy > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.hero-copy > :nth-child(3) {
+  animation-delay: 120ms;
+}
+.hero-copy > :nth-child(4) {
+  animation-delay: 180ms;
+}
+.hero-copy > :nth-child(5) {
+  animation-delay: 240ms;
+}
+.hero-copy > :nth-child(n + 6) {
+  animation-delay: 300ms;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 5px 16px 5px 5px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline-strong);
+  background: rgba(5, 8, 5, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cream);
+}
+
+.hero-kicker img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.hero-title {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  margin: 18px 0 0;
+  /* O brilho segue o desenho das letras (e não uma caixa em volta delas). */
+  filter: drop-shadow(0 0 26px rgba(var(--hl-rgb), 0.5));
+}
+
+.hero-title .title-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.hero-title .title-party {
+  display: block;
+  font-size: clamp(2.6rem, 12.5vw, 6rem);
+  font-size: clamp(2.6rem, 14cqi, 6rem);
+  text-shadow: 0 5px 0 rgba(0, 0, 0, 0.5);
+}
+
+.hero-title .title-brush {
+  display: block;
+  margin-top: -0.04em;
+  font-size: clamp(3rem, 14.5vw, 7rem);
+  font-size: clamp(3rem, 17cqi, 7rem);
+  text-shadow:
+    0 0 26px var(--neon-glow),
+    0 4px 0 #1d4d08;
+}
+
+.hero-title .crown {
+  position: absolute;
+  right: -0.2em;
+  top: -0.5em;
+  width: clamp(30px, 7vw, 54px);
+  color: var(--neon);
+  transform: rotate(14deg);
+  filter: drop-shadow(0 0 8px var(--neon-glow));
+}
+
+/* Atrações em etiquetas tortinhas, alternando roxo e verde como no cartaz */
+.hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 12px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .hero-tags {
+    justify-content: flex-start;
+  }
+}
+
+.hero-tags li {
+  padding: 6px 13px 7px;
+  border: 2px solid var(--hl);
+  border-radius: var(--r-sm);
+  background: rgba(5, 8, 5, 0.82);
+  box-shadow: 3px 3px 0 var(--hl);
+  color: var(--cream);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 800;
+  font-size: 1.08rem;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
+.hero-tags li:nth-child(even) {
+  border-color: var(--neon);
+  box-shadow: 3px 3px 0 var(--neon);
+  transform: rotate(1.5deg);
+}
+
+.hero .hand {
+  margin: 20px 0 0;
+  max-width: 24ch;
+  font-size: clamp(1.35rem, 5vw, 1.9rem);
+  line-height: 1.2;
+}
+
+/* Data em "folhinha de calendário" + dia, local e horário */
+.hero-when {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin: 26px 0 0;
+  text-align: left;
+}
+
+.date-block {
+  flex: none;
+  display: grid;
+  width: 62px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--cream);
+  box-shadow: 4px 4px 0 var(--hl);
+  text-align: center;
+  transform: rotate(-4deg);
+}
+
+.date-block b {
+  padding: 5px 0 1px;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 400;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--neon-ink);
+}
+
+.date-block i {
+  padding: 3px 0 4px;
+  background: var(--neon);
+  color: var(--neon-ink);
+  font-family: var(--font-label), sans-serif;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.16em;
+}
+
+.hero-when p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+.hero-when strong {
+  color: var(--cream);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 700;
+  font-size: 1.2rem;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.hero-when strong::first-letter {
+  text-transform: uppercase;
+}
+
+.hero-when p > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-size: 0.98rem;
+}
+
+.hero-when svg {
+  color: var(--neon);
+}
+
+.hero-cta {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: center;
+  width: 100%;
+  margin-top: 26px;
+}
+
+.hero-cta .btn {
+  width: 100%;
+  max-width: 420px;
+}
+
+@media (min-width: 900px) {
+  .hero-cta {
+    justify-items: start;
+  }
+  .hero-cta .btn {
+    width: auto;
+  }
+}
+
+.hero-cta .price-hint {
+  color: var(--text);
+  font-size: 0.95rem;
+  text-wrap: balance;
+}
+
+.hero-cta .price-hint strong {
+  color: var(--cream);
+}
+
+/* Contagem regressiva */
+.countdown-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: 24px;
+}
+
+.countdown-lead {
+  margin-right: 4px;
+  color: var(--muted);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.countdown-box {
+  display: grid;
+  justify-items: center;
+  min-width: 56px;
+  padding: 7px 6px 6px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  background: rgba(5, 8, 5, 0.66);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.countdown-box strong {
+  color: var(--cream);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 800;
+  font-size: 1.6rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-box:last-child strong {
+  color: var(--neon);
+}
+
+.countdown-box small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 700;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.partners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 26px 0 0;
+}
+
+.partners .label {
+  font-size: 0.7rem;
+}
+
+.partners-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--cream);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.partners-row .x {
+  color: var(--hl);
+  font-family: var(--font-brush), sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.partners-row .script {
+  font-family: var(--font-hand), cursive;
+  font-size: 1.3rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Cartaz oficial (só no computador; no celular ele fica no fim da página) */
+.hero-poster {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .hero-poster {
+    display: block;
+    animation: rise var(--t-slow) var(--ease-out) 160ms both;
+  }
+}
+
+.poster-frame {
+  position: relative;
+  max-width: 400px;
+  margin-left: auto;
+  overflow: hidden;
+  border: 1px solid rgba(var(--hl-rgb), 0.55);
+  border-radius: 22px;
+  box-shadow:
+    10px 10px 0 rgba(var(--hl-rgb), 0.55),
+    0 30px 80px rgba(0, 0, 0, 0.7),
+    -30px 0 90px rgba(var(--hl-rgb), 0.3),
+    30px 0 90px rgba(141, 224, 59, 0.18);
+  transform: rotate(2.5deg);
+  transition: transform var(--t-slow) var(--ease-out);
+}
+
+.poster-frame:hover {
+  transform: rotate(0.5deg) scale(1.015);
+}
+
+/* 3.2 Faixa animada ----------------------------------------------------------
+   A faixa é levemente torta e um pouco maior que a tela; este "clip" corta as
+   pontas para a página não ganhar rolagem para os lados. */
+main:has(> .marquee) {
+  overflow-x: clip;
+}
+
+.marquee {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-block: 3px solid var(--bg);
+  background: var(--neon);
+  box-shadow: 0 12px 44px rgba(141, 224, 59, 0.22);
+  color: var(--neon-ink);
+  transform: rotate(-1.2deg) scale(1.04);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 44s linear infinite;
+}
+
+.marquee ul {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marquee li {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 9px 0 9px 20px;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(0.95rem, 2.6vw, 1.15rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.marquee-sep {
+  flex: none;
+  width: 22px;
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Quem pediu "reduzir movimento" no aparelho vê a faixa parada. */
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}
+
+/* 3.3 Informações rápidas ---------------------------------------------------- */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin: clamp(32px, 6vw, 56px) 0 0;
+}
+
+@media (min-width: 820px) {
+  .facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.fact {
+  min-width: 0;
+  padding: 14px 16px 15px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--panel);
+}
+
+.fact dd {
+  margin: 0;
+}
+
+.fact .label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+}
+
+.fact .value {
+  margin-top: 5px;
+  color: var(--cream);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 700;
+  font-size: 1.22rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.fact .sub {
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.fact .sub::first-letter {
+  text-transform: uppercase;
+}
+
+/* 3.4 Ingressos --------------------------------------------------------------
+   Cada cartão é um "ingresso de papel": duas partes (dados + canhoto) com os
+   furinhos recortados de verdade (mask) e uma sombra dura na cor da festa. */
+.tickets {
+  display: grid;
+  gap: 20px;
+}
+
+@media (min-width: 760px) {
+  .tickets {
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  }
+}
+
+.ticket {
+  --notch: 11px;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  /* drop-shadow (e não box-shadow) para o brilho acompanhar o recorte dos furinhos. */
+  filter: drop-shadow(0 10px 22px rgba(var(--hl-rgb), 0.38));
+  transition:
+    transform var(--t-base) var(--ease-out),
+    filter var(--t-base) var(--ease-out);
+}
+
+.ticket:hover {
+  transform: translateY(-4px);
+  filter: drop-shadow(0 16px 30px rgba(var(--hl-rgb), 0.55));
+}
+
+.ticket-main {
+  padding: 22px 22px 20px;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(var(--hl-rgb), 0.3), transparent 60%),
+    linear-gradient(160deg, #1a1422, #101510);
+  -webkit-mask:
+    radial-gradient(var(--notch) at 0 100%, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(var(--notch) at 100% 100%, #0000 97%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(var(--notch) at 0 100%, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(var(--notch) at 100% 100%, #0000 97%, #000) right / 51% 100% no-repeat;
+}
+
+.ticket-main .label {
+  font-size: 0.7rem;
+}
+
+.ticket-name {
+  margin: 4px 0 0;
+  color: var(--cream);
+  font-family: var(--font-display), sans-serif;
+  font-weight: 400;
+  font-size: 1.42rem;
+  line-height: 1.05;
+  text-transform: uppercase;
+  overflow-wrap: break-word;
+}
+
+.ticket-desc {
+  display: flex;
+  gap: var(--s-2);
+  margin: 12px 0 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.ticket-desc::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.42em;
+  border-radius: 50%;
+  background: var(--neon);
+  box-shadow: 0 0 10px var(--neon-glow);
+}
+
+.ticket-stub {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 18px 22px 20px;
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: linear-gradient(180deg, #131912, #0c110c);
+  -webkit-mask:
+    radial-gradient(var(--notch) at 0 0, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(var(--notch) at 100% 0, #0000 97%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(var(--notch) at 0 0, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(var(--notch) at 100% 0, #0000 97%, #000) right / 51% 100% no-repeat;
+}
+
+/* Linha picotada entre as duas partes */
+.ticket-stub::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 20px;
+  right: 20px;
+  border-top: 2px dashed rgba(255, 255, 255, 0.22);
+}
+
+.ticket-price {
+  color: var(--neon);
+  font-family: var(--font-label), sans-serif;
+  font-weight: 800;
+  font-size: 2.5rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 20px var(--neon-glow);
+  white-space: nowrap;
+}
+
+.ticket-price small {
+  margin-right: 4px;
+  font-size: 1.05rem;
+  vertical-align: 0.75em;
+}
+
+.ticket-stub .btn {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 1rem;
+}
+
+.ticket-fee {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.ticket-fee strong {
+  color: var(--cream);
+  font-weight: 600;
+}
+
+/* 3.5 Como funciona ---------------------------------------------------------- */
+.steps {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+@media (min-width: 820px) {
+  .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.steps li {
+  position: relative;
+  padding: 16px 18px 17px 76px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  counter-increment: step;
+}
+
+/* Número grande só com o contorno em neon */
+.steps li::before {
+  content: counter(step, decimal-leading-zero);
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  color: transparent;
+  font-family: var(--font-display), sans-serif;
+  font-size: 2.1rem;
+  line-height: 1;
+  -webkit-text-stroke: 1.5px var(--neon);
+}
+
+@media (min-width: 820px) {
+  .steps li {
+    padding: 62px 18px 20px;
+  }
+}
+
+.steps strong {
+  display: block;
+  color: var(--cream);
+  font-family: var(--font-label), sans-serif;
+  font-size: 1.12rem;
+  letter-spacing: 0.04em;
+}
+
+.steps span {
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+/* 3.6 Regras, camarote, sobre ------------------------------------------------ */
+.rules {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 0.97rem;
+}
+
+.rules li:first-child {
+  padding-top: 0;
+}
+
+.rules li svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--neon);
+}
+
+.rules-solo {
+  display: grid;
+  gap: 20px;
+}
+
+@media (min-width: 820px) {
+  .rules-solo .rules {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 44px;
+  }
+
+  .rules-solo .rules li:first-child {
+    padding-top: 11px;
+  }
+}
+
+.camarote {
+  position: relative;
+  overflow: hidden;
+}
+
+.camarote .crown-bg {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  width: 140px;
+  color: rgba(var(--hl-rgb), 0.16);
+  transform: rotate(14deg);
+}
+
+.mascot-strip {
+  display: grid;
+  gap: var(--s-5);
+  align-items: center;
+}
+
+@media (min-width: 820px) {
+  .mascot-strip {
+    grid-template-columns: 0.8fr 1.2fr;
+  }
+}
+
+.mascot-strip img {
+  max-width: min(360px, 78%);
+  margin: 0 auto;
+  filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 50px rgba(var(--hl-rgb), 0.28));
+}
+
+.poster-mobile {
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.poster-mobile summary {
+  min-height: 28px;
+}
+
+@media (min-width: 900px) {
+  .poster-mobile {
+    display: none;
+  }
+}
+
+/* 3.7 Barra fixa de compra (celular) ----------------------------------------- */
+.mobile-buy {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hairline-strong);
+  background: rgba(5, 8, 5, 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.mobile-buy .mb-price {
+  color: var(--muted);
+  font-family: var(--font-label), sans-serif;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.mobile-buy .mb-price strong {
+  display: block;
+  color: var(--cream);
+  font-size: 1.25rem;
+}
+
+.mobile-buy .btn {
+  flex: 1;
+  min-height: 50px;
+}
+
+@media (min-width: 900px) {
+  .mobile-buy {
+    display: none;
+  }
+}
+
+/* Espaço no fim da página para a barra fixa não cobrir o rodapé. */
+.has-mobile-buy ~ .site-footer {
+  padding-bottom: 124px;
+}
+
+@media (min-width: 900px) {
+  .has-mobile-buy ~ .site-footer {
+    padding-bottom: 48px;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   4. COMPRA
+   -------------------------------------------------------------------------- */
+.site-header ~ main .checkout {
+  max-width: 660px;
+  padding-top: 24px;
+}
+
+.checkout-head h1 {
+  margin: 8px 0 0;
+  line-height: 1;
+  filter: drop-shadow(0 0 20px rgba(var(--hl-rgb), 0.45));
+}
+
+.checkout-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 14px 0 0;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.checkout-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.checkout-meta svg {
+  color: var(--neon);
+}
+
+/* Etapas em "pílulas": a atual fica verde, as concluídas ganham um ✓ */
+.site-header ~ main .stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 0 18px;
+  padding: 5px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  background: rgba(5, 8, 5, 0.6);
+}
+
+.site-header ~ main .stepper li {
+  padding: 9px 4px;
+  border-top: 0;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background var(--t-base) var(--ease-out),
+    color var(--t-base) var(--ease-out);
+}
+
+.site-header ~ main .stepper li.done {
+  color: var(--neon);
+}
+
+.site-header ~ main .stepper li.done::before {
+  content: "✓ ";
+}
+
+.site-header ~ main .stepper li[aria-current="step"] {
+  background: var(--neon);
+  color: var(--neon-ink);
+}
+
+@media (min-width: 480px) {
+  .site-header ~ main .stepper li {
+    font-size: 0.82rem;
+    letter-spacing: 0.1em;
+  }
+}
+
+.site-header ~ main .input {
+  border-color: var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.site-header ~ main .input:hover {
+  border-color: rgba(141, 224, 59, 0.5);
+}
+
+.site-header ~ main .input:focus {
+  border-color: var(--neon);
+}
+
+.site-header ~ main .input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* Escolha de categoria: no celular vira uma lista (nome à esquerda, preço à direita). */
+.site-header ~ main .choice {
+  display: flex;
+}
+
+.site-header ~ main .choice-body {
+  flex: 1;
+  border-color: var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.site-header ~ main .choice:hover .choice-body {
+  border-color: rgba(141, 224, 59, 0.5);
+}
+
+.site-header ~ main .choice input:checked + .choice-body {
+  border-color: var(--neon);
+  background: rgba(141, 224, 59, 0.1);
+}
+
+.site-header ~ main .choice-check {
+  border-color: var(--hairline-strong);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    transform var(--t-base) var(--ease-spring);
+}
+
+.site-header ~ main .choice input:checked ~ .choice-check {
+  transform: scale(1.1);
+}
+
+.site-header ~ main .choice-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.site-header ~ main .choice-grid .choice-body {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 0;
+  padding: 14px 16px 14px 54px;
+}
+
+.site-header ~ main .choice-grid .choice-title {
+  font-size: 1.14rem;
+  line-height: 1.15;
+}
+
+.site-header ~ main .choice-grid .choice-price {
+  font-size: 1.3rem;
+  white-space: nowrap;
+}
+
+.site-header ~ main .choice-grid .choice-sub {
+  grid-column: 1 / -1;
+  font-size: 0.88rem;
+}
+
+.site-header ~ main .choice-grid .choice-check {
+  top: 50%;
+  left: 16px;
+  right: auto;
+  margin-top: -12px;
+}
+
+/* No computador as categorias voltam a ser cartões lado a lado, todos da mesma altura. */
+@media (min-width: 640px) {
+  .site-header ~ main .choice-grid {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+  }
+
+  .site-header ~ main .choice-grid .choice-body {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
+    padding: 16px 18px;
+  }
+
+  .site-header ~ main .choice-grid .choice-title {
+    padding-right: 30px;
+  }
+
+  .site-header ~ main .choice-grid .choice-price {
+    margin: 4px 0;
+    font-size: 1.45rem;
+  }
+
+  .site-header ~ main .choice-grid .choice-check {
+    top: 14px;
+    left: auto;
+    right: 14px;
+    margin-top: 0;
+  }
+}
+
+.site-header ~ main .pay-methods .choice-title {
+  padding-right: 28px;
+}
+
+.site-header ~ main .checkbox {
+  border-color: var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.4);
+  transition:
+    border-color var(--t-base) var(--ease-out),
+    background var(--t-base) var(--ease-out);
+}
+
+.site-header ~ main .checkbox:hover {
+  border-color: rgba(141, 224, 59, 0.5);
+}
+
+.site-header ~ main .checkbox:has(input:checked) {
+  border-color: rgba(141, 224, 59, 0.65);
+  background: rgba(141, 224, 59, 0.07);
+}
+
+.site-header ~ main .checkbox[data-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.site-header ~ main .rules-box {
+  border-color: var(--hairline);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.site-header ~ main .rules-box li::marker {
+  color: var(--neon);
+}
+
+.site-header ~ main .rules-box details {
+  border-top-color: var(--hairline);
+}
+
+.site-header ~ main .extra-ticket {
+  border-color: var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.site-header ~ main .summary div {
+  border-bottom-color: var(--hairline-strong);
+}
+
+/* -----------------------------------------------------------------------------
+   5. CONFIRMAÇÃO DO PEDIDO
+   -------------------------------------------------------------------------- */
+.site-header ~ main .status-card {
+  position: relative;
+  overflow: hidden;
+  padding-top: clamp(30px, 7vw, 44px);
+}
+
+/* Fita colorida no topo do cartão (verde → cor da festa) */
+.site-header ~ main .status-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 5px;
+  background: linear-gradient(90deg, var(--neon), var(--hl));
+}
+
+/* Pagamento aprovado: o cartão inteiro "acende" em verde. */
+.site-header ~ main .status-card:has(> .status-icon:not(.warn, .danger, .wait)) {
+  border-color: rgba(141, 224, 59, 0.42);
+  background:
+    radial-gradient(90% 46% at 50% 0%, rgba(141, 224, 59, 0.2), transparent 72%),
+    linear-gradient(180deg, rgba(18, 24, 18, 0.94), rgba(9, 13, 9, 0.96));
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.55),
+    0 0 90px rgba(141, 224, 59, 0.16);
+}
+
+.site-header ~ main .status-icon {
+  animation: pop var(--t-slow) var(--ease-spring) both;
+}
+
+/* O ícone de "aguardando" continua girando como antes. */
+.site-header ~ main .status-icon.wait {
+  animation: spin 6s linear infinite;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.site-header ~ main .status-title {
+  font-size: clamp(1.55rem, 6.4vw, 2.1rem);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.site-header ~ main .status-text {
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+/* A bolinha "ao vivo" alinhada com o meio do título */
+.site-header ~ main .live-dot {
+  width: 11px;
+  height: 11px;
+  margin-right: 10px;
+  vertical-align: 0.22em;
+}
+
+/* Tempo da reserva dentro de uma pílula */
+.site-header ~ main .countdown {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin-bottom: 0;
+  padding: 8px 18px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.site-header ~ main .countdown strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Resumo do pedido como um "canhoto" picotado */
+.site-header ~ main .status-card .summary {
+  margin: 22px 0;
+  padding: 4px 18px;
+  border: 1.5px dashed var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.site-header ~ main .entry-ticket {
+  border: 1.5px dashed var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.32);
+}
+
+@media (max-width: 520px) {
+  .site-header ~ main .status-card > .btn {
+    width: 100%;
+  }
+
+  /* Botão grande ("Ir para o Pix no Mercado Pago"): no celular a letra encolhe um pouco
+     para o texto caber em uma linha só, com o ícone colado nele. */
+  .site-header ~ main .status-card > .btn.btn-lg {
+    gap: var(--s-2);
+    padding-inline: var(--s-3);
+    font-size: clamp(0.9rem, 4.4vw, 1.15rem);
+    letter-spacing: 0.04em;
+    text-wrap: balance;
+  }
+}
+
+/* Botão "Abrir no mapa" (localização da festa) */
+.map-link {
+  margin-top: 8px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.venue-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Galeria de fotos das últimas festas */
+.gallery-album {
+  margin-top: 28px;
+}
+.gallery-album h2 {
+  font-size: 1.2rem;
+  margin: 0 0 12px;
+}
+.gallery-album h2 small {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  font-weight: 400;
+  margin-left: 6px;
+}
+.gallery-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .gallery-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+}
+.gallery-grid button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: zoom-in;
+  aspect-ratio: 1;
+}
+.gallery-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s;
+}
+.gallery-grid button:hover img {
+  transform: scale(1.04);
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(5, 2, 10, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.lightbox img {
+  max-width: 100%;
+  max-height: calc(100vh - 90px);
+  object-fit: contain;
+  border-radius: 8px;
+}
+.lightbox-caption {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  right: 16px;
+  text-align: center;
+  margin: 0;
+  color: #ddd;
+  font-size: 0.9rem;
+}
+.lightbox-close,
+.lightbox-nav {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  width: 44px;
+  height: 44px;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.lightbox-close {
+  top: 14px;
+  right: 14px;
+}
+.lightbox-nav.prev {
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.lightbox-nav.next {
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.gallery-thumb {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+.gallery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
